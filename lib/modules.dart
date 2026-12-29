@@ -8,6 +8,8 @@ import 'finance.dart';
 import 'goals.dart';
 import 'health.dart';
 import 'pages.dart';
+import 'purchases.dart';
+import 'routines.dart';
 import 'study.dart';
 
 final themeMode = ValueNotifier(ThemeMode.system);
@@ -257,6 +259,17 @@ class _MoreState extends State<More> {
             leading: Icon(habits ? Icons.repeat : Icons.check_circle_outline),
             title: Text(habits ? 'Habits' : 'Tasks'),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ItemsPage(habits: habits))),
+          ),
+        ListTile(
+          leading: const Icon(Icons.shopping_bag),
+          title: const Text('Purchases'),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PurchasesPage())),
+        ),
+        for (final k in Kind.values)
+          ListTile(
+            leading: Icon(k.icon),
+            title: Text(k.title),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RoutinePage(k))),
           ),
         for (final m in [
           ...Module.values.skip(1),

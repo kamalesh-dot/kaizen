@@ -20,6 +20,12 @@ jobs:
           cp -r branding/res/. android/app/src/main/res/
           sed -i 's/android:label="[^"]*"/android:label="Kaizen"/' android/app/src/main/AndroidManifest.xml
           grep -q 'android:label="Kaizen"' android/app/src/main/AndroidManifest.xml
+      - name: Allow reminders
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n    <application#' $M
+          sed -i 's#</application>#<receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"/>\n<receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>\n</application>#' $M
+          grep -q ScheduledNotificationBootReceiver $M
       - name: Add signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -39,6 +45,12 @@ jobs:
               buildTypes {
                   getByName("release") { signingConfig = signingConfigs.getByName("personal") }
               }
+          }
+          android {
+              compileOptions { isCoreLibraryDesugaringEnabled = true }
+          }
+          dependencies {
+              coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
           }
           GRADLE
       - name: Build

@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'modules.dart';
+import 'reminders.dart';
 
 void _say(BuildContext c, String message) {
   if (c.mounted) ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(message)));
@@ -63,6 +64,7 @@ Future<bool> restoreBackup(BuildContext context) async {
       if (v is bool) await p.setBool(e.key, v);
       if (v is List<String>) await p.setStringList(e.key, v);
     }
+    await syncReminders(p);
     themeMode.value = ThemeMode.values[p.getInt('theme') ?? 0];
     if (context.mounted) _say(context, 'Backup restored');
     return true;

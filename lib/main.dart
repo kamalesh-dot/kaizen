@@ -5,11 +5,18 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'design.dart';
 import 'modules.dart';
+import 'reminders.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final p = await SharedPreferences.getInstance();
   themeMode.value = ThemeMode.values[p.getInt('theme') ?? 0];
+  try {
+    await initReminders();
+    await syncReminders(p);
+  } catch (e) {
+    debugPrint('Reminders unavailable: $e');
+  }
   runApp(ValueListenableBuilder(
     valueListenable: themeMode,
     builder: (_, mode, __) => MaterialApp(
