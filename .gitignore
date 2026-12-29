@@ -1,0 +1,6 @@
+*.jks
+*.keystore
+keystore.properties
+keystore.txt
+build/
+.dart_tool/
