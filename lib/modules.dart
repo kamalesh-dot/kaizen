@@ -6,6 +6,7 @@ import 'backup.dart';
 import 'design.dart';
 import 'finance.dart';
 import 'pages.dart';
+import 'study.dart';
 
 final themeMode = ValueNotifier(ThemeMode.system);
 String dayKey(DateTime d) => d.toIso8601String().substring(0, 10);
@@ -253,7 +254,7 @@ class _MoreState extends State<More> {
           ListTile(
             leading: Icon(m.icon),
             title: Text(m.title),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => m == Module.money ? const FinancePage() : ModulePage(m))),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => m == Module.money ? const FinancePage() : m == Module.study ? const StudyPage() : ModulePage(m))),
           ),
         TextButton.icon(
           style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface),
