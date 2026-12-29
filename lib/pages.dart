@@ -58,7 +58,17 @@ class _ItemsPageState extends State<ItemsPage> {
               ? ListView(padding: const EdgeInsets.all(T.l), children: [
                   for (final i in list) ...[
                     Text(i.name, style: text.titleMedium),
-                    Text('${streak(i)} day streak', style: text.labelMedium),
+                    Row(children: [
+                      if (streak(i) >= 3)
+                        TweenAnimationBuilder<double>(
+                          tween: Tween(begin: 0, end: 1),
+                          duration: T.motion(context, T.slow),
+                          curve: T.spring,
+                          builder: (_, v, child) => Transform.scale(scale: v, child: child),
+                          child: const CircleAvatar(radius: 14, backgroundColor: C.lime, child: Icon(Icons.local_fire_department, size: 18, color: C.black)),
+                        ),
+                      Text(' ${streak(i)} day streak, ${[for (var d = 0; d < 7; d++) dayKey(DateTime(now.year, now.month, now.day - d))].where(i.log.contains).length} of the last 7 days', style: text.labelMedium),
+                    ]),
                     const SizedBox(height: T.s),
                     Wrap(spacing: 4, runSpacing: 4, children: [
                       for (var d = 27; d >= 0; d--)

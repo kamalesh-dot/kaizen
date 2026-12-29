@@ -5,6 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'backup.dart';
 import 'design.dart';
 import 'finance.dart';
+import 'goals.dart';
+import 'health.dart';
 import 'pages.dart';
 import 'study.dart';
 
@@ -17,11 +19,13 @@ class Module {
   final IconData icon;
   static const calendar = Module('calendar', 'Calendar', '', Icons.event);
   static const study = Module('study', 'Study', 'min', Icons.school);
-  static const health = Module('health', 'Steps', 'steps', Icons.directions_walk);
+  static const health = Module('health', 'Health', 'steps', Icons.directions_walk);
   static const money = Module('money', 'Finance', '₹', Icons.wallet);
   static const goals = Module('goals', 'Goals', '%', Icons.flag);
   static const values = [calendar, study, health, money, goals];
 }
+
+String short(num v) => v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
 
 /// Seven-day (or any length) bar chart in the app palette.
 class Bars extends StatelessWidget {
@@ -83,7 +87,7 @@ class _ModulePageState extends State<ModulePage> {
   }
 
   Future<void> edit([Map<String, dynamic>? old]) async {
-    var title = old?['t'] as String? ?? '';
+    var title = old?['t'] as String? ?? (const ['ml', 'h', 'kg', 'steps'].contains(m.unit) ? m.title : '');
     var value = old == null ? '' : '${old['v']}';
     var date = old == null ? DateTime.now() : DateTime.parse(old['d'] as String);
     var time = old?['h'] as String?;
@@ -177,8 +181,8 @@ class _ModulePageState extends State<ModulePage> {
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(T.l, T.m, T.l, 96), children: [
         if (chart) ...[
-          Text('${week.fold(0.0, (a, b) => a + b).round()} ${m.unit}', style: text.headlineMedium),
-          Text('Last 7 days', style: text.labelMedium),
+          Text(m.unit == 'kg' ? '${entries.isEmpty ? 0 : short(entries.last['v'] as num)} kg' : '${short(week.fold(0.0, (a, b) => a + b))} ${m.unit}', style: text.headlineMedium),
+          Text(m.unit == 'kg' ? 'Latest reading' : 'Last 7 days', style: text.labelMedium),
           const SizedBox(height: T.m),
           Bars(week),
           const SizedBox(height: T.l),
@@ -187,16 +191,23 @@ class _ModulePageState extends State<ModulePage> {
           for (final s in {for (final e in entries) e['t'] as String})
             Text('$s: ${entries.where((e) => e['t'] == s).fold(0.0, (a, e) => a + (e['v'] as num)).round()} min in total', style: text.titleMedium),
         if (shown.isEmpty) Text('Nothing here yet. Tap + to add.', style: text.bodyMedium),
-        for (final e in shown)
+        for (final (n, e) in shown.indexed) ...[
+          if (m == Module.calendar && (n == 0 || shown[n - 1]['d'] != e['d']))
+            Padding(
+              padding: const EdgeInsets.only(top: T.l),
+              child: Text(MaterialLocalizations.of(context).formatFullDate(DateTime.parse(e['d'] as String)), style: text.titleMedium),
+            ),
           ListTile(
+            leading: m == Module.calendar ? const Icon(Icons.circle, size: 14, color: C.lime) : null,
             contentPadding: EdgeInsets.zero,
             title: Text(e['t'] as String),
             subtitle: m == Module.goals
                 ? LinearProgressIndicator(value: (e['v'] as num) / 100, minHeight: 10, backgroundColor: C.silver)
                 : Text('${MaterialLocalizations.of(context).formatMediumDate(DateTime.parse(e['d'] as String))} ${e['h'] ?? ''}'),
-            trailing: m == Module.calendar ? null : Text('${(e['v'] as num).round()} ${m.unit}', style: text.titleMedium),
+            trailing: m == Module.calendar ? null : Text('${short(e['v'] as num)} ${m.unit}', style: text.titleMedium),
             onTap: () => edit(e),
           ),
+        ],
       ]),
     );
   }
@@ -254,7 +265,13 @@ class _MoreState extends State<More> {
           ListTile(
             leading: Icon(m.icon),
             title: Text(m.title),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => m == Module.money ? const FinancePage() : m == Module.study ? const StudyPage() : ModulePage(m))),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => switch (m.name) {
+              'money' => const FinancePage(),
+              'study' => const StudyPage(),
+              'health' => const HealthPage(),
+              'goals' => const GoalsPage(),
+              _ => ModulePage(m),
+            })),
           ),
         TextButton.icon(
           style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface),
@@ -291,6 +308,19 @@ class _MoreState extends State<More> {
   }
 }
 
+List<String> monthSummary(SharedPreferences? p) {
+  final month = dayKey(DateTime.now()).substring(0, 7);
+  List<Map> read(String k) => (jsonDecode(p?.getString(k) ?? '[]') as List).cast<Map>().where((e) => (e['d'] as String).startsWith(month)).toList();
+  num sum(Iterable<Map> l, String k) => l.fold<num>(0, (a, e) => a + ((e[k] ?? 0) as num));
+  final study = read('study'), money = read('money');
+  final q = sum(study, 'q');
+  return [
+    'Study: ${short(sum(study, 'v'))} minutes, ${q == 0 ? 'no questions yet' : '${(sum(study, 'r') * 100 / q).round()}% accuracy'}',
+    'Income: ₹${short(sum(money.where((e) => e['i'] == true), 'v'))}',
+    'Spent: ₹${short(sum(money.where((e) => e['i'] != true), 'v'))}',
+  ];
+}
+
 class Insights extends StatelessWidget {
   const Insights({super.key});
   @override
@@ -310,6 +340,9 @@ class Insights extends StatelessWidget {
             Text('Daily score, last 14 days', style: text.labelMedium),
             const SizedBox(height: T.l),
             Bars(scores),
+            const SizedBox(height: T.xl),
+            Text('This month', style: text.titleMedium),
+            for (final line in monthSummary(snap.data)) Text(line),
             const SizedBox(height: T.xl),
             Text('Last 35 days', style: text.titleMedium),
             const SizedBox(height: T.s),
