@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'backup.dart';
 import 'design.dart';
 import 'pages.dart';
 
@@ -258,6 +259,16 @@ class _MoreState extends State<More> {
           onPressed: prefs == null ? null : addTracker,
           icon: const Icon(Icons.add),
           label: const Text('New tracker'),
+        ),
+        const SizedBox(height: T.xl),
+        Text('Your data', style: text.titleMedium),
+        ListTile(leading: const Icon(Icons.upload_file), title: const Text('Export backup'), onTap: () => exportBackup(context)),
+        ListTile(
+          leading: const Icon(Icons.restore),
+          title: const Text('Restore backup'),
+          onTap: () async {
+            if (await restoreBackup(context) && mounted) setState(() {});
+          },
         ),
         const SizedBox(height: T.xl),
         Text('Appearance', style: text.titleMedium),
