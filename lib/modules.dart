@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'backup.dart';
 import 'design.dart';
+import 'finance.dart';
 import 'pages.dart';
 
 final themeMode = ValueNotifier(ThemeMode.system);
@@ -16,7 +17,7 @@ class Module {
   static const calendar = Module('calendar', 'Calendar', '', Icons.event);
   static const study = Module('study', 'Study', 'min', Icons.school);
   static const health = Module('health', 'Steps', 'steps', Icons.directions_walk);
-  static const money = Module('money', 'Spending', '₹', Icons.wallet);
+  static const money = Module('money', 'Finance', '₹', Icons.wallet);
   static const goals = Module('goals', 'Goals', '%', Icons.flag);
   static const values = [calendar, study, health, money, goals];
 }
@@ -252,7 +253,7 @@ class _MoreState extends State<More> {
           ListTile(
             leading: Icon(m.icon),
             title: Text(m.title),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ModulePage(m))),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => m == Module.money ? const FinancePage() : ModulePage(m))),
           ),
         TextButton.icon(
           style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface),
