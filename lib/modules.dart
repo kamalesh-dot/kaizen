@@ -1,0 +1,324 @@
+import 'dart:convert';
+import 'dart:math';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'design.dart';
+import 'pages.dart';
+
+final themeMode = ValueNotifier(ThemeMode.system);
+String dayKey(DateTime d) => d.toIso8601String().substring(0, 10);
+
+class Module {
+  const Module(this.name, this.title, this.unit, this.icon);
+  final String name, title, unit;
+  final IconData icon;
+  static const calendar = Module('calendar', 'Calendar', '', Icons.event);
+  static const study = Module('study', 'Study', 'min', Icons.school);
+  static const health = Module('health', 'Steps', 'steps', Icons.directions_walk);
+  static const money = Module('money', 'Spending', '₹', Icons.wallet);
+  static const goals = Module('goals', 'Goals', '%', Icons.flag);
+  static const values = [calendar, study, health, money, goals];
+}
+
+/// Seven-day (or any length) bar chart in the app palette.
+class Bars extends StatelessWidget {
+  const Bars(this.values, {super.key});
+  final List<double> values;
+  @override
+  Widget build(BuildContext context) {
+    final top = values.fold(1.0, max);
+    return SizedBox(
+      height: 120,
+      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        for (final v in values)
+          Expanded(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: v / top),
+              duration: T.motion(context, T.slow),
+              curve: T.curve,
+              builder: (_, h, __) => Container(
+                height: 4 + 116 * h,
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                decoration: BoxDecoration(color: C.lime, border: Border.all(color: C.black), borderRadius: BorderRadius.circular(8)),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+class ModulePage extends StatefulWidget {
+  const ModulePage(this.module, {super.key});
+  final Module module;
+  @override
+  State<ModulePage> createState() => _ModulePageState();
+}
+
+class _ModulePageState extends State<ModulePage> {
+  SharedPreferences? prefs;
+  List<Map<String, dynamic>> entries = [];
+  Module get m => widget.module;
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) {
+      if (!mounted) return;
+      setState(() {
+        prefs = p;
+        entries = (jsonDecode(p.getString(m.name) ?? '[]') as List).cast<Map<String, dynamic>>();
+      });
+    });
+  }
+
+  void save() {
+    String at(Map e) => '${e['d']} ${e['h'] ?? ''}';
+    entries.sort((a, b) => at(a).compareTo(at(b)));
+    prefs!.setString(m.name, jsonEncode(entries));
+    setState(() {});
+  }
+
+  Future<void> edit([Map<String, dynamic>? old]) async {
+    var title = old?['t'] as String? ?? '';
+    var value = old == null ? '' : '${old['v']}';
+    var date = old == null ? DateTime.now() : DateTime.parse(old['d'] as String);
+    var time = old?['h'] as String?;
+    final needsValue = m != Module.calendar;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, refresh) => AlertDialog(
+          title: Text('${old == null ? 'Add to' : 'Edit'} ${m.title}'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextFormField(initialValue: title, decoration: const InputDecoration(labelText: 'Name'), onChanged: (v) => title = v),
+              if (needsValue)
+                TextFormField(
+                  initialValue: value,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(labelText: m == Module.goals ? 'Progress (0 to 100)' : 'Amount (${m.unit})'),
+                  onChanged: (v) => value = v,
+                ),
+              TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: Theme.of(c).colorScheme.onSurface),
+                icon: const Icon(Icons.event),
+                label: Text(MaterialLocalizations.of(c).formatMediumDate(date)),
+                onPressed: () async {
+                  final d = await showDatePicker(context: c, initialDate: date, firstDate: DateTime(2020), lastDate: DateTime(2100));
+                  if (d != null && c.mounted) refresh(() => date = d);
+                },
+              ),
+              if (m == Module.calendar)
+                TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: Theme.of(c).colorScheme.onSurface),
+                  icon: const Icon(Icons.schedule),
+                  label: Text(time ?? 'Add time'),
+                  onPressed: () async {
+                    final t = await showTimePicker(context: c, initialTime: TimeOfDay.now());
+                    if (t != null && c.mounted) {
+                      refresh(() => time = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}');
+                    }
+                  },
+                ),
+            ]),
+          ),
+          actions: [
+            if (old != null)
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: Theme.of(c).colorScheme.onSurface),
+                onPressed: () => Navigator.pop(c, 'delete'),
+                child: const Text('Delete'),
+              ),
+            FilledButton(
+              onPressed: () {
+                final n = double.tryParse(value);
+                if (title.trim().isNotEmpty && (!needsValue || (n != null && n.isFinite && n >= 0))) {
+                  Navigator.pop(c, 'save');
+                }
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (action == null || !mounted) return;
+    if (old != null) entries.remove(old);
+    if (action == 'save') {
+      var v = double.tryParse(value) ?? 0;
+      if (m == Module.goals) v = min(v, 100);
+      entries.add({'t': title.trim(), 'v': v, 'd': dayKey(date), if (time != null) 'h': time});
+    }
+    save();
+  }
+
+  double sumOn(String d) => entries.where((e) => e['d'] == d).fold(0.0, (s, e) => s + (e['v'] as num));
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final now = DateTime.now();
+    final week = [for (var i = 6; i >= 0; i--) sumOn(dayKey(DateTime(now.year, now.month, now.day - i)))];
+    final chart = m != Module.calendar && m != Module.goals;
+    final shown = m == Module.calendar
+        ? entries.where((e) => (e['d'] as String).compareTo(dayKey(now)) >= 0).toList()
+        : entries.reversed.toList();
+    return Scaffold(
+      appBar: AppBar(title: Text(m.title, style: text.titleMedium)),
+      floatingActionButton: FloatingActionButton(
+        heroTag: m.name,
+        tooltip: 'Add',
+        onPressed: prefs == null ? null : () => edit(),
+        child: const Icon(Icons.add),
+      ),
+      body: ListView(padding: const EdgeInsets.fromLTRB(T.l, T.m, T.l, 96), children: [
+        if (chart) ...[
+          Text('${week.fold(0.0, (a, b) => a + b).round()} ${m.unit}', style: text.headlineMedium),
+          Text('Last 7 days', style: text.labelMedium),
+          const SizedBox(height: T.m),
+          Bars(week),
+          const SizedBox(height: T.l),
+        ],
+        if (m == Module.study)
+          for (final s in {for (final e in entries) e['t'] as String})
+            Text('$s: ${entries.where((e) => e['t'] == s).fold(0.0, (a, e) => a + (e['v'] as num)).round()} min in total', style: text.titleMedium),
+        if (shown.isEmpty) Text('Nothing here yet. Tap + to add.', style: text.bodyMedium),
+        for (final e in shown)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(e['t'] as String),
+            subtitle: m == Module.goals
+                ? LinearProgressIndicator(value: (e['v'] as num) / 100, minHeight: 10, backgroundColor: C.silver)
+                : Text('${MaterialLocalizations.of(context).formatMediumDate(DateTime.parse(e['d'] as String))} ${e['h'] ?? ''}'),
+            trailing: m == Module.calendar ? null : Text('${(e['v'] as num).round()} ${m.unit}', style: text.titleMedium),
+            onTap: () => edit(e),
+          ),
+      ]),
+    );
+  }
+}
+
+class More extends StatefulWidget {
+  const More({super.key});
+  @override
+  State<More> createState() => _MoreState();
+}
+
+class _MoreState extends State<More> {
+  SharedPreferences? prefs;
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => prefs = p);
+    });
+  }
+
+  Future<void> addTracker() async {
+    var name = '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('New tracker'),
+        content: TextFormField(decoration: const InputDecoration(labelText: 'Name'), onChanged: (v) => name = v),
+        actions: [FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Create'))],
+      ),
+    );
+    final list = prefs!.getStringList('custom') ?? [];
+    if (ok != true || !mounted || name.trim().isEmpty || list.contains(name.trim())) return;
+    await prefs!.setStringList('custom', [...list, name.trim()]);
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return SafeArea(
+      child: ListView(padding: const EdgeInsets.all(T.l), children: [
+        Text('Trackers', style: text.headlineMedium),
+        for (final habits in [false, true])
+          ListTile(
+            leading: Icon(habits ? Icons.repeat : Icons.check_circle_outline),
+            title: Text(habits ? 'Habits' : 'Tasks'),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ItemsPage(habits: habits))),
+          ),
+        for (final m in [
+          ...Module.values.skip(1),
+          for (final n in prefs?.getStringList('custom') ?? <String>[]) Module('c:$n', n, '', Icons.dashboard),
+        ])
+          ListTile(
+            leading: Icon(m.icon),
+            title: Text(m.title),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ModulePage(m))),
+          ),
+        TextButton.icon(
+          style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface),
+          onPressed: prefs == null ? null : addTracker,
+          icon: const Icon(Icons.add),
+          label: const Text('New tracker'),
+        ),
+        const SizedBox(height: T.xl),
+        Text('Appearance', style: text.titleMedium),
+        const SizedBox(height: T.s),
+        ValueListenableBuilder(
+          valueListenable: themeMode,
+          builder: (_, mode, __) => SegmentedButton<ThemeMode>(
+            segments: [for (final t in ThemeMode.values) ButtonSegment(value: t, label: Text(t.name))],
+            selected: {mode},
+            onSelectionChanged: (s) {
+              themeMode.value = s.first;
+              SharedPreferences.getInstance().then((p) => p.setInt('theme', s.first.index));
+            },
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class Insights extends StatelessWidget {
+  const Insights({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return SafeArea(
+      child: FutureBuilder(
+        future: SharedPreferences.getInstance(),
+        builder: (context, snap) {
+          final now = DateTime.now();
+          final scores = [
+            for (var i = 13; i >= 0; i--)
+              snap.data?.getDouble('score:${dayKey(DateTime(now.year, now.month, now.day - i))}') ?? 0.0
+          ];
+          return ListView(padding: const EdgeInsets.all(T.l), children: [
+            Text('Insights', style: text.headlineMedium),
+            Text('Daily score, last 14 days', style: text.labelMedium),
+            const SizedBox(height: T.l),
+            Bars(scores),
+            const SizedBox(height: T.xl),
+            Text('Last 35 days', style: text.titleMedium),
+            const SizedBox(height: T.s),
+            GridView.count(
+              crossAxisCount: 7,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 6,
+              crossAxisSpacing: 6,
+              children: [
+                for (var i = 34; i >= 0; i--)
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Color.lerp(C.silver, C.lime, snap.data?.getDouble('score:${dayKey(DateTime(now.year, now.month, now.day - i))}') ?? 0),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+              ],
+            ),
+          ]);
+        },
+      ),
+    );
+  }
+}

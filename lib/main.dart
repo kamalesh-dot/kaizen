@@ -1,21 +1,74 @@
+import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'design.dart';
+import 'modules.dart';
 
-void main() => runApp(MaterialApp(
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final p = await SharedPreferences.getInstance();
+  themeMode.value = ThemeMode.values[p.getInt('theme') ?? 0];
+  runApp(ValueListenableBuilder(
+    valueListenable: themeMode,
+    builder: (_, mode, __) => MaterialApp(
       title: 'Kaizen',
       debugShowCheckedModeBanner: false,
       theme: T.theme(Brightness.light),
       darkTheme: T.theme(Brightness.dark),
-      home: const Today(),
-    ));
+      themeMode: mode,
+      home: const Shell(),
+    ),
+  ));
+}
+
+class Shell extends StatefulWidget {
+  const Shell({super.key});
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  int tab = 0;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: AnimatedSwitcher(
+          duration: T.motion(context, T.fast * 2),
+          transitionBuilder: (child, a) => FadeTransition(
+            opacity: a,
+            child: ScaleTransition(scale: Tween(begin: 0.97, end: 1.0).animate(a), child: child),
+          ),
+          child: KeyedSubtree(
+            key: ValueKey(tab),
+            child: const [Today(), ModulePage(Module.calendar), Insights(), More()][tab],
+          ),
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: tab,
+          indicatorColor: C.lime,
+          onDestinationSelected: (i) => setState(() => tab = i),
+          destinations: const [
+            NavigationDestination(icon: Icon(Icons.today), selectedIcon: Icon(Icons.today, color: C.black), label: 'Today'),
+            NavigationDestination(icon: Icon(Icons.event), selectedIcon: Icon(Icons.event, color: C.black), label: 'Calendar'),
+            NavigationDestination(icon: Icon(Icons.bar_chart), selectedIcon: Icon(Icons.bar_chart, color: C.black), label: 'Insights'),
+            NavigationDestination(icon: Icon(Icons.apps), selectedIcon: Icon(Icons.apps, color: C.black), label: 'More'),
+          ],
+        ),
+      );
+}
 
 class Item {
   Item(this.name, this.habit, [this.done = false]);
-  final String name;
+  String name;
   final bool habit;
   bool done;
+  int priority = 1;
+  List<String> log = [];
+  Map<String, dynamic> toJson() => {'n': name, 'h': habit, 'd': done, 'p': priority, 'l': log};
+  static Item fromJson(dynamic j) => Item(j['n'] as String, j['h'] as bool, j['d'] as bool)
+    ..priority = j['p'] as int? ?? 1
+    ..log = List<String>.from(j['l'] as List? ?? const []);
 }
 
 class Today extends StatefulWidget {
@@ -24,21 +77,127 @@ class Today extends StatefulWidget {
   State<Today> createState() => _TodayState();
 }
 
-class _TodayState extends State<Today> {
-  // Sample data, kept in memory only.
-  final items = [
-    Item('Drink 2 litres of water', true, true),
-    Item('Read 20 pages', true),
-    Item('30 minute walk', true),
-    Item('Finish study notes', false),
-    Item('Review this month’s spending', false),
-  ];
+class _TodayState extends State<Today> with WidgetsBindingObserver {
+  final items = <Item>[];
+  SharedPreferences? prefs;
+  String day = '';
+
+  String get today => DateTime.now().toIso8601String().substring(0, 10);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && prefs != null) setState(newDay);
+  }
+
+  Future<void> load() async {
+    final p = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      items.addAll((jsonDecode(p.getString('items') ?? '[]') as List).map(Item.fromJson));
+      day = p.getString('day') ?? today;
+      prefs = p;
+      newDay();
+    });
+  }
+
+  /// Habits untick on a new day; finished tasks stay finished.
+  void newDay() {
+    if (day == today) return;
+    for (final i in items.where((i) => i.habit)) {
+      i.done = false;
+    }
+    day = today;
+    save();
+  }
+
+  void save() {
+    prefs?.setString('items', jsonEncode(items));
+    prefs?.setString('day', day);
+    if (items.isNotEmpty) {
+      prefs?.setDouble('score:$day', items.where((i) => i.done).length / items.length);
+    }
+  }
+
+  int get xp => prefs?.getInt('xp') ?? 0;
+
+  /// Days in a row with at least one tick; today may still be empty.
+  int get streak {
+    final now = DateTime.now();
+    bool hit(int i) => (prefs?.getDouble('score:${dayKey(DateTime(now.year, now.month, now.day - i))}') ?? 0) > 0;
+    var n = 0;
+    while (hit(n + 1)) {
+      n++;
+    }
+    return hit(0) ? n + 1 : n;
+  }
+
+  void change(VoidCallback f) => setState(() {
+        newDay();
+        f();
+        save();
+      });
+
+  Future<void> edit(bool habit, [Item? item]) async {
+    var name = item?.name ?? '';
+    final kind = habit ? 'habit' : 'task';
+    final result = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(item == null ? 'Add $kind' : 'Edit $kind'),
+        content: TextFormField(
+          initialValue: name,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          onChanged: (v) => name = v,
+          onFieldSubmitted: (v) => Navigator.pop(c, v),
+        ),
+        actions: [
+          if (item != null)
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: Theme.of(c).colorScheme.onSurface),
+              onPressed: () => Navigator.pop(c, ''),
+              child: const Text('Delete'),
+            ),
+          FilledButton(
+            onPressed: () {
+              if (name.trim().isNotEmpty) Navigator.pop(c, name);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    // null means dismissed; empty means delete.
+    if (result == null || !mounted) return;
+    change(() {
+      if (item == null) {
+        if (result.trim().isNotEmpty) items.add(Item(result.trim(), habit));
+      } else if (result.isEmpty) {
+        items.remove(item);
+      } else if (result.trim().isNotEmpty) {
+        item.name = result.trim();
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final done = items.where((i) => i.done).length;
-    final score = done / items.length;
+    final score = items.isEmpty ? 0.0 : done / items.length;
     final now = DateTime.now();
     final hello = now.hour < 12 ? 'Good morning' : now.hour < 17 ? 'Good afternoon' : 'Good evening';
 
@@ -48,8 +207,19 @@ class _TodayState extends State<Today> {
             for (final i in items.where((i) => i.habit == habit))
               CheckRow(i, () {
                 HapticFeedback.lightImpact();
-                setState(() => i.done = !i.done);
-              }),
+                change(() {
+                  i.done = !i.done;
+                  i.log.remove(today);
+                  if (i.done) i.log.add(today);
+                  prefs?.setInt('xp', max(0, xp + (i.done ? 10 : -10)));
+                });
+              }, () => edit(habit, i)),
+            TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface),
+              onPressed: prefs == null ? null : () => edit(habit),
+              icon: const Icon(Icons.add),
+              label: Text(habit ? 'Add habit' : 'Add task'),
+            ),
           ]),
         );
 
@@ -79,10 +249,21 @@ class _TodayState extends State<Today> {
               ),
             ),
           ),
+          const SizedBox(height: T.l),
+          Text('$streak day streak, $xp XP', textAlign: TextAlign.center, style: text.titleMedium),
+          Text(const [
+            'Small steps, every day.',
+            'Start before you feel ready.',
+            'One finished thing beats five planned.',
+            'Show up today. Improve tomorrow.',
+            'Rest is part of the work.',
+          ][now.day % 5], textAlign: TextAlign.center, style: text.bodyMedium),
           const SizedBox(height: T.xl),
           section('Habits', true),
           const SizedBox(height: T.m),
           section('Important tasks', false),
+          const SizedBox(height: T.m),
+          Text('Press and hold an item to edit or delete it.', style: text.labelMedium),
         ]),
       ),
     );
@@ -156,9 +337,9 @@ class _TiltState extends State<Tilt> {
 }
 
 class CheckRow extends StatelessWidget {
-  const CheckRow(this.item, this.onTap, {super.key});
+  const CheckRow(this.item, this.onTap, this.onEdit, {super.key});
   final Item item;
-  final VoidCallback onTap;
+  final VoidCallback onTap, onEdit;
   @override
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.bodyMedium!;
@@ -166,6 +347,7 @@ class CheckRow extends StatelessWidget {
       checked: item.done,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onEdit,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: T.s + 4),
           child: Row(children: [
