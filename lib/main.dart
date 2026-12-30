@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'design.dart';
 import 'modules.dart';
 import 'planner.dart';
+import 'routines.dart';
 import 'reminders.dart';
 
 Future<void> main() async {
@@ -89,6 +90,25 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
   final items = <Item>[];
   SharedPreferences? prefs;
   String day = '';
+  List plans = [], care = [];
+
+  List get todayPlans => [for (final x in plans) if (occurs(x as Map, DateTime.now())) x];
+  bool planDone(Map x) => (x['done'] as List).contains(today);
+  bool careDone(Map x) => (x['log'] as List).contains(today);
+  int get total => items.length + todayPlans.length + care.length;
+  double get dayScore => total == 0
+      ? 0
+      : (items.where((i) => i.done).length + todayPlans.where((x) => planDone(x as Map)).length + care.where((x) => careDone(x as Map)).length) / total;
+
+  void toggle(List log, String key) {
+    HapticFeedback.lightImpact();
+    change(() {
+      final was = log.remove(today);
+      if (!was) log.add(today);
+      prefs!.setInt('xp', max(0, xp + (was ? -10 : 10)));
+    });
+    prefs!.setString(key, jsonEncode(key == 'plans' ? plans : care));
+  }
 
   String get today => DateTime.now().toIso8601String().substring(0, 10);
 
@@ -117,7 +137,10 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
       items.addAll((jsonDecode(p.getString('items') ?? '[]') as List).map(Item.fromJson));
       day = p.getString('day') ?? today;
       prefs = p;
+      plans = plansFrom(p);
+      care = jsonDecode(p.getString('routine:selfcare') ?? '[]') as List;
       newDay();
+      save();
     });
   }
 
@@ -134,9 +157,7 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
   void save() {
     prefs?.setString('items', jsonEncode(items));
     prefs?.setString('day', day);
-    if (items.isNotEmpty) {
-      prefs?.setDouble('score:$day', items.where((i) => i.done).length / items.length);
-    }
+    if (total > 0) prefs?.setDouble('score:$day', dayScore);
   }
 
   int get xp => prefs?.getInt('xp') ?? 0;
@@ -204,8 +225,7 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final done = items.where((i) => i.done).length;
-    final score = items.isEmpty ? 0.0 : done / items.length;
+    final score = dayScore;
     final now = DateTime.now();
     final hello = now.hour < 12 ? 'Good morning' : now.hour < 17 ? 'Good afternoon' : 'Good evening';
 
@@ -230,6 +250,32 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
             ),
           ]),
         );
+
+    Widget box(String title, List<Widget> rows, String action, VoidCallback onAdd) => Tilt(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: text.titleMedium),
+            ...rows,
+            TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface),
+              onPressed: prefs == null ? null : onAdd,
+              icon: const Icon(Icons.add),
+              label: Text(action),
+            ),
+          ]),
+        );
+    Future<void> schedule([Map? old]) async {
+      await editPlan(context, prefs!, plans, old: old, day: DateTime.now());
+      if (mounted) change(() {});
+    }
+    List<Widget> planRows(bool selfCare) => [
+          for (final x in todayPlans)
+            if ((x['k'] == 'Self-care') == selfCare)
+              CheckRow(Item(x['n'] as String, false, planDone(x as Map)), () => toggle(x['done'] as List, 'plans'), () => schedule(x)),
+        ];
+    Future<void> openCare() async {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => const RoutinePage(Kind.selfcare)));
+      if (mounted) change(() => care = jsonDecode(prefs!.getString('routine:selfcare') ?? '[]') as List);
+    }
 
     return Scaffold(
       body: SafeArea(
@@ -267,7 +313,17 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
             'Rest is part of the work.',
           ][now.day % 5], textAlign: TextAlign.center, style: text.bodyMedium),
           const SizedBox(height: T.xl),
-          const PlanView(),
+          box('Self-care', [
+            ...planRows(true),
+            for (final x in care) CheckRow(Item(x['n'] as String, false, careDone(x as Map)), () => toggle(x['log'] as List, 'routine:selfcare'), openCare),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface),
+              onPressed: prefs == null ? null : openCare,
+              child: const Text('Open self-care checklist'),
+            ),
+          ], 'Schedule', () => schedule()),
+          const SizedBox(height: T.m),
+          box('Today’s plan', planRows(false), 'Schedule task', () => schedule()),
           const SizedBox(height: T.m),
           section('Habits', true),
           const SizedBox(height: T.m),

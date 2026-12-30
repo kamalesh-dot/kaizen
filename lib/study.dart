@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'design.dart';
 import 'modules.dart';
+import 'custom.dart';
 
 class StudyPage extends StatefulWidget {
-  const StudyPage({super.key});
+  const StudyPage({super.key, this.subject});
+  final String? subject;
   @override
   State<StudyPage> createState() => _StudyPageState();
 }
@@ -14,6 +16,7 @@ class _StudyPageState extends State<StudyPage> {
   SharedPreferences? prefs;
   List<Map<String, dynamic>> entries = [];
   int days = 7;
+  List subjectList = [];
 
   @override
   void initState() {
@@ -22,6 +25,7 @@ class _StudyPageState extends State<StudyPage> {
       if (!mounted) return;
       setState(() {
         prefs = p;
+        subjectList = jsonDecode(p.getString('subjects') ?? '[]') as List;
         entries = (jsonDecode(p.getString('study') ?? '[]') as List).cast<Map<String, dynamic>>();
       });
     });
@@ -40,7 +44,8 @@ class _StudyPageState extends State<StudyPage> {
   }
 
   Future<void> edit([Map<String, dynamic>? old]) async {
-    var subject = old?['t'] as String? ?? '';
+    var subject = old?['t'] as String? ?? widget.subject ?? '';
+    var note = old?['note'] as String? ?? '';
     var minutes = old == null ? '' : '${(old['v'] as num).round()}';
     var asked = '${old?['q'] ?? ''}';
     var right = '${old?['r'] ?? ''}';
@@ -60,6 +65,7 @@ class _StudyPageState extends State<StudyPage> {
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               TextFormField(initialValue: subject, decoration: const InputDecoration(labelText: 'Subject'), onChanged: (v) => subject = v),
+              TextFormField(initialValue: note, decoration: const InputDecoration(labelText: 'What did you study?'), onChanged: (v) => note = v),
               number('Minutes', minutes, (v) => minutes = v),
               number('Questions attempted (optional)', asked, (v) => asked = v),
               number('Correct answers', right, (v) => right = v),
@@ -104,6 +110,7 @@ class _StudyPageState extends State<StudyPage> {
     if (action == 'save') {
       entries.add({
         't': subject.trim(),
+        'note': note.trim(),
         'v': int.parse(minutes),
         'q': int.tryParse(asked) ?? 0,
         'r': int.tryParse(right) ?? 0,
@@ -118,16 +125,73 @@ class _StudyPageState extends State<StudyPage> {
     final text = Theme.of(context).textTheme;
     final now = DateTime.now();
     final from = days == 0 ? '' : dayKey(DateTime(now.year, now.month, now.day - days + 1));
-    final shown = entries.reversed.where((e) => (e['d'] as String).compareTo(from) >= 0).toList();
+    final shown = entries.reversed.where((e) => (e['d'] as String).compareTo(from) >= 0 && (widget.subject == null || e['t'] == widget.subject)).toList();
     final subjects = {for (final e in shown) e['t'] as String};
     final week = [
       for (var i = 6; i >= 0; i--)
-        sum(entries.where((e) => e['d'] == dayKey(DateTime(now.year, now.month, now.day - i))), 'v').toDouble()
+        sum(entries.where((e) => (widget.subject == null || e['t'] == widget.subject) && e['d'] == dayKey(DateTime(now.year, now.month, now.day - i))), 'v').toDouble()
     ];
     return Scaffold(
-      appBar: AppBar(title: Text('Study', style: text.titleMedium)),
+      appBar: AppBar(title: Text(widget.subject ?? 'Study', style: text.titleMedium)),
       floatingActionButton: FloatingActionButton(onPressed: prefs == null ? null : () => edit(), tooltip: 'Add', child: const Icon(Icons.add)),
       body: ListView(padding: const EdgeInsets.fromLTRB(T.l, T.m, T.l, 96), children: [
+        if (widget.subject == null) ...[
+          Text('Subjects', style: text.titleMedium),
+          for (final n in {for (final s in subjectList) s['n'] as String, for (final e in entries) e['t'] as String})
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(n),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => StudyPage(subject: n)));
+                if (mounted) {
+                  setState(() {
+                    entries = (jsonDecode(prefs!.getString('study') ?? '[]') as List).cast<Map<String, dynamic>>();
+                    subjectList = jsonDecode(prefs!.getString('subjects') ?? '[]') as List;
+                  });
+                }
+              },
+            ),
+          TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface),
+            icon: const Icon(Icons.add),
+            label: const Text('Add subject'),
+            onPressed: prefs == null ? null : () async {
+              final r = await askFields(context, 'New subject', ['Subject']);
+              if (r == null || r[0].isEmpty || !mounted || subjectList.any((s) => s['n'] == r[0])) return;
+              setState(() => subjectList.add({'n': r[0], 'topics': []}));
+              prefs!.setString('subjects', jsonEncode(subjectList));
+            },
+          ),
+        ] else ...[
+          Text('Topics', style: text.titleMedium),
+          for (final s in subjectList.where((s) => s['n'] == widget.subject))
+            for (final t in s['topics'] as List)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(t['n'] as String),
+                value: t['done'] == true,
+                onChanged: (v) {
+                  setState(() => t['done'] = v);
+                  prefs!.setString('subjects', jsonEncode(subjectList));
+                },
+              ),
+          TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface),
+            icon: const Icon(Icons.add),
+            label: const Text('Add topic'),
+            onPressed: prefs == null ? null : () async {
+              final r = await askFields(context, 'New topic', ['Topic']);
+              if (r == null || r[0].isEmpty || !mounted) return;
+              setState(() {
+                var found = subjectList.where((s) => s['n'] == widget.subject).firstOrNull;
+                if (found == null) subjectList.add(found = {'n': widget.subject, 'topics': []});
+                (found['topics'] as List).add({'n': r[0], 'done': false});
+              });
+              prefs!.setString('subjects', jsonEncode(subjectList));
+            },
+          ),
+        ],
         SegmentedButton<int>(
           segments: const [ButtonSegment(value: 7, label: Text('7 days')), ButtonSegment(value: 30, label: Text('30 days')), ButtonSegment(value: 0, label: Text('All'))],
           selected: {days},
@@ -162,7 +226,7 @@ class _StudyPageState extends State<StudyPage> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(e['t'] as String),
-            subtitle: Text(MaterialLocalizations.of(context).formatMediumDate(DateTime.parse(e['d'] as String))),
+            subtitle: Text('${MaterialLocalizations.of(context).formatMediumDate(DateTime.parse(e['d'] as String))} ${e['note'] ?? ''}'),
             trailing: Text('${(e['v'] as num).round()} min', style: text.titleMedium),
             onTap: () => edit(e),
           ),

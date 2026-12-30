@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'backup.dart';
+import 'custom.dart';
 import 'design.dart';
 import 'finance.dart';
 import 'goals.dart';
@@ -234,18 +235,13 @@ class _MoreState extends State<More> {
   }
 
   Future<void> addTracker() async {
-    var name = '';
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('New tracker'),
-        content: TextFormField(decoration: const InputDecoration(labelText: 'Name'), onChanged: (v) => name = v),
-        actions: [FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Create'))],
-      ),
-    );
+    final r = await askFields(context, 'New tracker (time is always included)', ['Name', 'Fields, comma separated', 'Checklist, comma separated', 'Note']);
     final list = prefs!.getStringList('custom') ?? [];
-    if (ok != true || !mounted || name.trim().isEmpty || list.contains(name.trim())) return;
-    await prefs!.setStringList('custom', [...list, name.trim()]);
+    if (r == null || !mounted || r[0].isEmpty || list.contains(r[0])) return;
+    await prefs!.setStringList('custom', [...list, r[0]]);
+    await prefs!.setString('fields:${r[0]}', jsonEncode(splitList(r[1]).where((f) => f.toLowerCase() != 'time').toList()));
+    await prefs!.setString('check:${r[0]}', jsonEncode([for (final n in splitList(r[2])) {'n': n, 'done': false}]));
+    await prefs!.setString('note:${r[0]}', r[3]);
     if (mounted) setState(() {});
   }
 
@@ -285,7 +281,7 @@ class _MoreState extends State<More> {
               'study' => const StudyPage(),
               'health' => const HealthPage(),
               'goals' => const GoalsPage(),
-              _ => ModulePage(m),
+              _ => m.name.startsWith('c:') ? CustomPage(m.title) : ModulePage(m),
             })),
           ),
         TextButton.icon(
