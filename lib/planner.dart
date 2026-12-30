@@ -1,0 +1,209 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'design.dart';
+import 'modules.dart';
+
+const kinds = ['Task', 'Self-care', 'Daily', 'Other'];
+const ranks = ['Low', 'Medium', 'High'];
+const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/// Loads plans, moving old calendar events across once.
+List plansFrom(SharedPreferences p) {
+  final plans = jsonDecode(p.getString('plans') ?? '[]') as List;
+  if (p.getBool('moved') != true) {
+    for (final e in jsonDecode(p.getString('calendar') ?? '[]') as List) {
+      plans.add({'n': e['t'], 'k': 'Other', 'p': 1, 's': e['d'], 'u': null, 'r': 'Once', 'w': [], 'h': e['h'], 'done': []});
+    }
+    p.setString('plans', jsonEncode(plans));
+    p.setBool('moved', true);
+  }
+  return plans;
+}
+
+bool occurs(Map x, DateTime d) {
+  final key = dayKey(d);
+  if (key.compareTo(x['s'] as String) < 0) return false;
+  if (x['r'] == 'Once') return key == x['s'];
+  if (x['u'] != null && key.compareTo(x['u'] as String) > 0) return false;
+  return x['r'] == 'Daily' || (x['w'] as List).contains(d.weekday);
+}
+
+Future<void> editPlan(BuildContext context, SharedPreferences p, List plans, {Map? old, required DateTime day, String? time}) async {
+  var name = old?['n'] as String? ?? '';
+  var kind = old?['k'] as String? ?? 'Task';
+  var rank = old?['p'] as int? ?? 1;
+  var repeat = old?['r'] as String? ?? 'Once';
+  var start = old == null ? day : DateTime.parse(old['s'] as String);
+  DateTime? until = old?['u'] == null ? null : DateTime.parse(old!['u'] as String);
+  final days = <int>{...?(old?['w'] as List?)?.cast<int>()};
+  var at = old == null ? time : old['h'] as String?;
+  final action = await showDialog<String>(
+    context: context,
+    builder: (c) => StatefulBuilder(builder: (c, refresh) {
+      Widget chips<V>(List<V> values, String Function(V) label, bool Function(V) on, void Function(V) tap) => Wrap(spacing: T.s, children: [
+            for (final v in values) FilterChip(label: Text(label(v)), selected: on(v), onSelected: (_) => refresh(() => tap(v))),
+          ]);
+      Widget pick(String label, DateTime initial, void Function(DateTime) set) => TextButton(
+            style: TextButton.styleFrom(foregroundColor: Theme.of(c).colorScheme.onSurface),
+            onPressed: () async {
+              final d = await showDatePicker(context: c, initialDate: initial, firstDate: DateTime(2020), lastDate: DateTime(2100));
+              if (d != null && c.mounted) refresh(() => set(d));
+            },
+            child: Text(label),
+          );
+      final format = MaterialLocalizations.of(c).formatMediumDate;
+      return AlertDialog(
+        title: Text(old == null ? 'Schedule' : 'Edit'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextFormField(initialValue: name, decoration: const InputDecoration(labelText: 'Name'), onChanged: (v) => name = v),
+            chips<String>(kinds, (v) => v, (v) => v == kind, (v) => kind = v),
+            const Text('Priority'),
+            chips<int>([0, 1, 2], (v) => ranks[v], (v) => v == rank, (v) => rank = v),
+            const Text('Repeat'),
+            chips<String>(['Once', 'Daily', 'Weekly'], (v) => v, (v) => v == repeat, (v) => repeat = v),
+            if (repeat == 'Weekly') chips<int>([1, 2, 3, 4, 5, 6, 7], (v) => weekdays[v - 1], days.contains, (v) => days.contains(v) ? days.remove(v) : days.add(v)),
+            pick('${repeat == 'Once' ? 'Date' : 'Starts'}: ${format(start)}', start, (d) => start = d),
+            if (repeat != 'Once') pick(until == null ? 'Set end date (optional)' : 'Ends: ${format(until!)}', until ?? start, (d) => until = d),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: Theme.of(c).colorScheme.onSurface),
+              onPressed: () async {
+                final t = await showTimePicker(context: c, initialTime: TimeOfDay.now());
+                if (t != null && c.mounted) refresh(() => at = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}');
+              },
+              child: Text(at ?? 'Set time (optional)'),
+            ),
+          ]),
+        ),
+        actions: [
+          if (old != null) TextButton(onPressed: () => Navigator.pop(c, 'delete'), child: Text('Delete', style: TextStyle(color: Theme.of(c).colorScheme.onSurface))),
+          FilledButton(
+            onPressed: () {
+              if (name.trim().isNotEmpty && (repeat != 'Weekly' || days.isNotEmpty)) Navigator.pop(c, 'save');
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      );
+    }),
+  );
+  if (action == null) return;
+  final done = old?['done'] ?? [];
+  plans.remove(old);
+  if (action == 'save') {
+    plans.add({'n': name.trim(), 'k': kind, 'p': rank, 's': dayKey(start), 'u': until == null ? null : dayKey(until!), 'r': repeat, 'w': days.toList(), 'h': at, 'done': done});
+  }
+  await p.setString('plans', jsonEncode(plans));
+}
+
+/// Day view. [timeline] adds the week strip and hour grid.
+class PlanView extends StatefulWidget {
+  const PlanView({super.key, this.timeline = false});
+  final bool timeline;
+  @override
+  State<PlanView> createState() => _PlanViewState();
+}
+
+class _PlanViewState extends State<PlanView> {
+  SharedPreferences? prefs;
+  List plans = [];
+  DateTime day = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) {
+        setState(() {
+          prefs = p;
+          plans = plansFrom(p);
+        });
+      }
+    });
+  }
+
+  Future<void> edit({Map? old, String? time}) async {
+    if (prefs == null) return;
+    await editPlan(context, prefs!, plans, old: old, day: day, time: time);
+    if (mounted) setState(() {});
+  }
+
+  Widget tile(Map x) {
+    final key = dayKey(day);
+    final done = x['done'] as List;
+    return CheckboxListTile(
+      contentPadding: EdgeInsets.zero,
+      controlAffinity: ListTileControlAffinity.leading,
+      value: done.contains(key),
+      onChanged: (v) {
+        setState(() => v == true ? done.add(key) : done.remove(key));
+        prefs!.setString('plans', jsonEncode(plans));
+      },
+      title: Text(x['n'] as String),
+      subtitle: Text('${x['k']}, ${ranks[x['p'] as int]} priority${x['h'] == null ? '' : ', ${x['h']}'}'),
+      secondary: IconButton(tooltip: 'Edit', icon: const Icon(Icons.edit), onPressed: () => edit(old: x)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final list = [for (final x in plans) if (occurs(x as Map, day)) x]..sort((a, b) => (b['p'] as int).compareTo(a['p'] as int));
+    if (!widget.timeline) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Today’s plan', style: text.titleMedium),
+        for (final x in list) tile(x),
+        TextButton.icon(
+          style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface),
+          onPressed: () => edit(),
+          icon: const Icon(Icons.add),
+          label: const Text('Schedule task'),
+        ),
+      ]);
+    }
+    final monday = DateTime(day.year, day.month, day.day - day.weekday + 1);
+    int? hour(Map x) => x['h'] == null ? null : int.parse((x['h'] as String).split(':').first);
+    void move(int by) => setState(() => day = DateTime(day.year, day.month, day.day + by));
+    return Scaffold(
+      appBar: AppBar(title: Text(MaterialLocalizations.of(context).formatFullDate(day), style: text.titleMedium), actions: [
+        IconButton(tooltip: 'Previous week', icon: const Icon(Icons.chevron_left), onPressed: () => move(-7)),
+        IconButton(tooltip: 'Next week', icon: const Icon(Icons.chevron_right), onPressed: () => move(7)),
+      ]),
+      floatingActionButton: FloatingActionButton(tooltip: 'Add', onPressed: () => edit(), child: const Icon(Icons.add)),
+      body: Column(children: [
+        Row(children: [
+          for (var n = 0; n < 7; n++)
+            Expanded(
+              child: InkWell(
+                onTap: () => move(n + 1 - day.weekday),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: T.s),
+                  color: n + 1 == day.weekday ? C.lime : null,
+                  child: Text('${weekdays[n]}\n${DateTime(monday.year, monday.month, monday.day + n).day}',
+                      textAlign: TextAlign.center, style: TextStyle(color: n + 1 == day.weekday ? C.black : null)),
+                ),
+              ),
+            ),
+        ]),
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(T.m, T.s, T.m, 96), children: [
+            for (final x in list.where((x) => hour(x) == null)) tile(x),
+            for (var h = 0; h < 24; h++)
+              InkWell(
+                onTap: () => edit(time: '${h.toString().padLeft(2, '0')}:00'),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  decoration: const BoxDecoration(border: Border(top: BorderSide(color: C.slate))),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    SizedBox(width: 52, child: Text('${h.toString().padLeft(2, '0')}:00', style: text.labelMedium)),
+                    Expanded(child: Column(children: [for (final x in list.where((x) => hour(x) == h)) tile(x)])),
+                  ]),
+                ),
+              ),
+          ]),
+        ),
+      ]),
+    );
+  }
+}

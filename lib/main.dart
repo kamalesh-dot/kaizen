@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'design.dart';
 import 'modules.dart';
+import 'planner.dart';
 import 'reminders.dart';
 
 Future<void> main() async {
@@ -48,7 +49,7 @@ class _ShellState extends State<Shell> {
           ),
           child: KeyedSubtree(
             key: ValueKey(tab),
-            child: const [Today(), ModulePage(Module.calendar), Insights(), More()][tab],
+            child: const [Today(), PlanView(timeline: true), More(), More(key: ValueKey('profile'), profile: true)][tab],
           ),
         ),
         bottomNavigationBar: NavigationBar(
@@ -58,8 +59,8 @@ class _ShellState extends State<Shell> {
           destinations: const [
             NavigationDestination(icon: Icon(Icons.today), selectedIcon: Icon(Icons.today, color: C.black), label: 'Today'),
             NavigationDestination(icon: Icon(Icons.event), selectedIcon: Icon(Icons.event, color: C.black), label: 'Calendar'),
-            NavigationDestination(icon: Icon(Icons.bar_chart), selectedIcon: Icon(Icons.bar_chart, color: C.black), label: 'Insights'),
-            NavigationDestination(icon: Icon(Icons.apps), selectedIcon: Icon(Icons.apps, color: C.black), label: 'More'),
+            NavigationDestination(icon: Icon(Icons.apps), selectedIcon: Icon(Icons.apps, color: C.black), label: 'Trackers'),
+            NavigationDestination(icon: Icon(Icons.person), selectedIcon: Icon(Icons.person, color: C.black), label: 'Profile'),
           ],
         ),
       );
@@ -266,6 +267,8 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
             'Rest is part of the work.',
           ][now.day % 5], textAlign: TextAlign.center, style: text.bodyMedium),
           const SizedBox(height: T.xl),
+          const PlanView(),
+          const SizedBox(height: T.m),
           section('Habits', true),
           const SizedBox(height: T.m),
           section('Important tasks', false),

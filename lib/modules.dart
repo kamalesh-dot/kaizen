@@ -216,7 +216,8 @@ class _ModulePageState extends State<ModulePage> {
 }
 
 class More extends StatefulWidget {
-  const More({super.key});
+  const More({super.key, this.profile = false});
+  final bool profile;
   @override
   State<More> createState() => _MoreState();
 }
@@ -253,6 +254,7 @@ class _MoreState extends State<More> {
     final text = Theme.of(context).textTheme;
     return SafeArea(
       child: ListView(padding: const EdgeInsets.all(T.l), children: [
+        if (!widget.profile) ...[
         Text('Trackers', style: text.headlineMedium),
         for (final habits in [false, true])
           ListTile(
@@ -292,6 +294,15 @@ class _MoreState extends State<More> {
           icon: const Icon(Icons.add),
           label: const Text('New tracker'),
         ),
+        ],
+        if (widget.profile) ...[
+        Text('Profile', style: text.headlineMedium),
+        Text('${streakFrom(prefs)} day streak, ${prefs?.getInt('xp') ?? 0} XP', style: text.titleMedium),
+        ListTile(
+          leading: const Icon(Icons.bar_chart),
+          title: const Text('Insights'),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(appBar: AppBar(), body: const Insights()))),
+        ),
         const SizedBox(height: T.xl),
         Text('Your data', style: text.titleMedium),
         ListTile(leading: const Icon(Icons.upload_file), title: const Text('Export backup'), onTap: () => exportBackup(context)),
@@ -316,9 +327,20 @@ class _MoreState extends State<More> {
             },
           ),
         ),
+        ],
       ]),
     );
   }
+}
+
+int streakFrom(SharedPreferences? p) {
+  final now = DateTime.now();
+  bool hit(int i) => (p?.getDouble('score:${dayKey(DateTime(now.year, now.month, now.day - i))}') ?? 0) > 0;
+  var n = 0;
+  while (hit(n + 1)) {
+    n++;
+  }
+  return hit(0) ? n + 1 : n;
 }
 
 List<String> monthSummary(SharedPreferences? p) {
