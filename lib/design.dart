@@ -67,3 +67,37 @@ abstract final class T {
     );
   }
 }
+
+LinearGradient cardGradient(BuildContext context) {
+  final base = Theme.of(context).colorScheme.surfaceContainer;
+  final light = Theme.of(context).brightness == Brightness.light;
+  return LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color.lerp(base, light ? C.ivory : C.black, 0.45)!, base],
+  );
+}
+
+/// Card entrance: tips up from depth once.
+class Rise extends StatelessWidget {
+  const Rise({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: T.motion(context, T.slow),
+        curve: T.curve,
+        child: child,
+        builder: (_, v, child) => Opacity(
+          opacity: v,
+          child: Transform(
+            alignment: Alignment.topCenter,
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, 0.001)
+              ..setTranslationRaw(0, 24 * (1 - v), 0)
+              ..rotateX(0.12 * (1 - v)),
+            child: child,
+          ),
+        ),
+      );
+}

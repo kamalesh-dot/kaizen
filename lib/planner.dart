@@ -232,8 +232,9 @@ class _PlanViewState extends State<PlanView> {
               child: InkWell(
                 onTap: () => move(n + 1 - day.weekday),
                 child: Container(
+                  margin: const EdgeInsets.all(2),
                   padding: const EdgeInsets.symmetric(vertical: T.s),
-                  color: n + 1 == day.weekday ? C.lime : null,
+                  decoration: BoxDecoration(color: n + 1 == day.weekday ? C.lime : null, borderRadius: BorderRadius.circular(16)),
                   child: Text('${weekdays[n]}\n${DateTime(monday.year, monday.month, monday.day + n).day}',
                       textAlign: TextAlign.center, style: TextStyle(color: n + 1 == day.weekday ? C.black : null)),
                 ),
@@ -261,8 +262,18 @@ class _PlanViewState extends State<PlanView> {
                             feedback: Material(color: C.lime, child: Padding(padding: const EdgeInsets.all(T.m), child: Text(x['n'] as String, style: const TextStyle(color: C.black)))),
                             child: Container(
                             constraints: BoxConstraints(minHeight: x['e'] == null ? 56 : (minutes(x['e'] as String) - minutes(x['h'] as String)) * 56 / 60),
-                            decoration: const BoxDecoration(border: Border(left: BorderSide(color: C.lime, width: 6))),
-                            child: tile(x),
+                            margin: const EdgeInsets.symmetric(vertical: 3),
+                            padding: const EdgeInsets.only(left: 6),
+                            decoration: BoxDecoration(
+                              color: C.lime,
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: [BoxShadow(color: C.black.withAlpha(60), blurRadius: 10, offset: const Offset(0, 5))],
+                            ),
+                            child: Material(
+                              color: Theme.of(context).colorScheme.surfaceContainer,
+                              borderRadius: BorderRadius.circular(12),
+                              child: tile(x),
+                            ),
                           )),
                       ]),
                     ),

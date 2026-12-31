@@ -296,7 +296,12 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
               tween: Tween(begin: 0, end: score),
               duration: T.motion(context, T.slow),
               curve: T.curve,
-              builder: (context, v, _) => RepaintBoundary(
+              builder: (context, v, _) => Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.identity()
+                  ..setEntry(3, 2, 0.0015)
+                  ..rotateX(score == 0 ? 0 : -0.5 * (1 - (v / score).clamp(0.0, 1.0))),
+                child: RepaintBoundary(
                 child: CustomPaint(
                   size: const Size.square(260),
                   painter: Ring(v),
@@ -305,9 +310,16 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                       Text('${(v * 100).round()}', style: text.displayLarge),
                       Text('Today’s score', style: text.labelMedium),
+                      AnimatedScale(
+                        scale: score >= 1 ? 1 : 0,
+                        duration: T.motion(context, T.slow),
+                        curve: T.spring,
+                        child: const Icon(Icons.emoji_events, size: 32, color: C.lime, shadows: [Shadow(color: C.black, blurRadius: 4)]),
+                      ),
                     ]),
                   ),
                 ),
+              ),
               ),
             ),
           ),
@@ -336,16 +348,14 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
             'Rest is part of the work.',
           ][now.day % 5], textAlign: TextAlign.center, style: text.bodyMedium),
           const SizedBox(height: T.xl),
-          if (sundayToday.isNotEmpty) ...[
-            Tilt(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Sunday routine', style: text.titleMedium),
-                for (final x in sundayToday)
-                  CheckRow(Item(x['n'] as String, false, careDone(x as Map)), () => toggle(x['log'] as List, 'routine:sunday'), () {}),
-              ]),
-            ),
-            const SizedBox(height: T.m),
-          ],
+          box('Today’s plan', planRows(false), 'Schedule task', () => schedule()),
+          const SizedBox(height: T.m),
+          section('Habits', true),
+          const SizedBox(height: T.m),
+          section('Important tasks', false),
+          const SizedBox(height: T.s),
+          Text('Press and hold an item to edit or delete it.', style: text.labelMedium),
+          const SizedBox(height: T.m),
           box('Self-care', [
             ...planRows(true),
             for (final x in care) CheckRow(Item(x['n'] as String, false, careDone(x as Map)), () => toggle(x['log'] as List, 'routine:selfcare'), openCare),
@@ -356,7 +366,17 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
             ),
           ], 'Schedule', () => schedule()),
           const SizedBox(height: T.m),
-          box('Today’s plan', planRows(false), 'Schedule task', () => schedule()),
+          if (sundayToday.isNotEmpty) ...[
+            Tilt(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Sunday routine', style: text.titleMedium),
+                for (final x in sundayToday)
+                  CheckRow(Item(x['n'] as String, false, careDone(x as Map)), () => toggle(x['log'] as List, 'routine:sunday'), () {}),
+              ]),
+            ),
+            const SizedBox(height: T.m),
+          ],
+          const HealthBox(),
           const SizedBox(height: T.m),
           Tilt(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -364,14 +384,6 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
               Text('Study: ${todaySum('study').round()} min'),
             ]),
           ),
-          const SizedBox(height: T.m),
-          section('Habits', true),
-          const SizedBox(height: T.m),
-          section('Important tasks', false),
-          const SizedBox(height: T.m),
-          Text('Press and hold an item to edit or delete it.', style: text.labelMedium),
-          const SizedBox(height: T.m),
-          const HealthBox(),
         ]),
       ),
     );
@@ -415,7 +427,8 @@ class Tilt extends StatefulWidget {
 class _TiltState extends State<Tilt> {
   bool down = false;
   @override
-  Widget build(BuildContext context) => Listener(
+  Widget build(BuildContext context) => Rise(
+        child: Listener(
         onPointerDown: (_) => setState(() => down = true),
         onPointerUp: (_) => setState(() => down = false),
         onPointerCancel: (_) => setState(() => down = false),
@@ -430,7 +443,8 @@ class _TiltState extends State<Tilt> {
             child: Container(
               padding: const EdgeInsets.all(T.l),
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainer,
+                gradient: cardGradient(context),
+                border: Border.all(color: C.ivory.withAlpha(90)),
                 borderRadius: BorderRadius.circular(T.radius),
                 boxShadow: [
                   BoxShadow(color: C.black.withAlpha(50), blurRadius: 24 - 14 * t, offset: Offset(0, 12 - 8 * t)),
@@ -441,7 +455,7 @@ class _TiltState extends State<Tilt> {
           ),
           child: widget.child,
         ),
-      );
+      ));
 }
 
 class CheckRow extends StatelessWidget {
@@ -469,12 +483,23 @@ class CheckRow extends StatelessWidget {
                 borderRadius: BorderRadius.circular(item.done ? 14 : 8),
                 border: Border.all(color: C.black, width: 2),
               ),
-              child: item.done ? const Icon(Icons.check, size: 18, color: C.black) : null,
+              child: AnimatedScale(
+                scale: item.done ? 1 : 0,
+                duration: T.motion(context, T.slow),
+                curve: T.spring,
+                child: const Icon(Icons.check, size: 18, color: C.black),
+              ),
             ),
             const SizedBox(width: T.m),
             Expanded(
-              child: Text(item.name,
-                  style: style.copyWith(decoration: item.done ? TextDecoration.lineThrough : null)),
+              child: AnimatedDefaultTextStyle(
+                duration: T.motion(context, T.slow),
+                style: style.copyWith(
+                  color: item.done ? style.color!.withAlpha(140) : style.color,
+                  decoration: item.done ? TextDecoration.lineThrough : null,
+                ),
+                child: Text(item.name),
+              ),
             ),
           ]),
         ),

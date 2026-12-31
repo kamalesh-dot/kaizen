@@ -84,7 +84,11 @@ class _HealthBoxState extends State<HealthBox> {
     final glasses = today('glasses').round();
     return Container(
       padding: const EdgeInsets.all(T.l),
-      decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainer, borderRadius: BorderRadius.circular(T.radius)),
+      decoration: BoxDecoration(
+        gradient: cardGradient(context),
+        borderRadius: BorderRadius.circular(T.radius),
+        boxShadow: [BoxShadow(color: C.black.withAlpha(50), blurRadius: 24, offset: const Offset(0, 12))],
+      ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('Health', style: text.titleMedium),
         Text('Steps today: ${today('health').round()}'),
