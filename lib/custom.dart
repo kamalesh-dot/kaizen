@@ -60,23 +60,71 @@ class _CustomPageState extends State<CustomPage> {
     prefs!.setString('note:${widget.name}', note);
   }
 
-  /// Date is set automatically (editable) and time in minutes is mandatory.
+  /// One entry holds time, every field, the checklist ticks and a note.
   Future<void> edit([Map? old]) async {
-    final names = [for (final f in fields) f as String];
-    final values = old?['f'] as Map? ?? {};
-    final r = await askFields(context, old == null ? 'New entry' : 'Edit entry', ['Date (YYYY-MM-DD)', 'Time (minutes)', ...names], [
-      old?['d'] as String? ?? dayKey(DateTime.now()),
-      '${values['Time'] ?? ''}',
-      for (final f in names) '${values[f] ?? ''}',
-    ]);
-    if (r == null || !mounted) return;
-    if (DateTime.tryParse(r[0]) == null || double.tryParse(r[1]) == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Not saved: enter a valid date and time in minutes')));
-      return;
-    }
+    final values = Map<String, dynamic>.from(old?['f'] as Map? ?? {});
+    final ticked = <String>{...?(old?['c'] as List?)?.cast<String>()};
+    var date = old == null ? DateTime.now() : DateTime.parse(old['d'] as String);
+    var memo = old?['note'] as String? ?? '';
+    Widget box(String label, String key, {TextInputType? type}) => TextFormField(
+          initialValue: '${values[key] ?? ''}',
+          keyboardType: type,
+          decoration: InputDecoration(labelText: label),
+          onChanged: (v) => values[key] = v.trim(),
+        );
+    String? error;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, refresh) => AlertDialog(
+          title: Text(old == null ? 'New entry' : 'Edit entry'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: Theme.of(c).colorScheme.onSurface),
+                icon: const Icon(Icons.event),
+                label: Text(MaterialLocalizations.of(c).formatMediumDate(date)),
+                onPressed: () async {
+                  final d = await showDatePicker(context: c, initialDate: date, firstDate: DateTime(2020), lastDate: DateTime(2100));
+                  if (d != null && c.mounted) refresh(() => date = d);
+                },
+              ),
+              box('Time (minutes)', 'Time', type: const TextInputType.numberWithOptions(decimal: true)),
+              for (final n in fields) box(n as String, n),
+              for (final x in checks)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(x['n'] as String),
+                  value: ticked.contains(x['n']),
+                  onChanged: (v) => refresh(() => v == true ? ticked.add(x['n'] as String) : ticked.remove(x['n'])),
+                ),
+              TextFormField(initialValue: memo, decoration: const InputDecoration(labelText: 'Note'), onChanged: (v) => memo = v.trim()),
+              if (error != null) Text(error!),
+            ]),
+          ),
+          actions: [
+            if (old != null)
+              TextButton(onPressed: () => Navigator.pop(c, 'delete'), child: Text('Delete', style: TextStyle(color: Theme.of(c).colorScheme.onSurface))),
+            FilledButton(
+              onPressed: () {
+                if (double.tryParse('${values['Time'] ?? ''}') == null) {
+                  refresh(() => error = 'Enter the time in minutes');
+                } else {
+                  Navigator.pop(c, 'save');
+                }
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (action == null || !mounted) return;
     change(() {
       entries.remove(old);
-      entries.add({'t': widget.name, 'v': 0, 'd': dayKey(DateTime.parse(r[0])), 'f': {...values, 'Time': r[1], for (var n = 0; n < names.length; n++) names[n]: r[n + 2]}});
+      if (action == 'save') {
+        entries.add({'t': widget.name, 'v': 0, 'd': dayKey(date), 'f': values, 'c': ticked.toList(), 'note': memo});
+      }
       entries.sort((a, b) => (b['d'] as String).compareTo(a['d'] as String));
     });
   }
@@ -100,39 +148,44 @@ class _CustomPageState extends State<CustomPage> {
       appBar: AppBar(title: Text(widget.name, style: text.titleMedium)),
       floatingActionButton: FloatingActionButton(tooltip: 'New entry', onPressed: prefs == null ? null : () => edit(), child: const Icon(Icons.add)),
       body: ListView(padding: const EdgeInsets.fromLTRB(T.l, T.m, T.l, 96), children: [
-        Wrap(spacing: T.s, children: [for (final f in fields) InputChip(label: Text(f as String), onDeleted: () => change(() => fields.remove(f)))]),
+        if (note.isNotEmpty) Text(note, style: text.bodyMedium),
+        const SizedBox(height: T.m),
+        if (entries.isEmpty)
+          const Text('No entries yet. Tap + to add.')
+        else
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DataTable(
+              showCheckboxColumn: false,
+              columnSpacing: T.l,
+              columns: [for (final h in ['Date', 'Time', ...fields, if (checks.isNotEmpty) 'Checklist', 'Note']) DataColumn(label: Text('$h'))],
+              rows: [
+                for (final e in entries)
+                  DataRow(
+                    onSelectChanged: (_) => edit(e as Map),
+                    cells: [
+                      DataCell(Text(e['d'] as String)),
+                      DataCell(Text('${e['f']?['Time'] ?? ''}')),
+                      for (final n in fields) DataCell(Text('${e['f']?[n] ?? ''}')),
+                      if (checks.isNotEmpty) DataCell(Text('${checks.where((x) => (e['c'] as List?)?.contains(x['n']) ?? false).length} of ${checks.length}')),
+                      DataCell(Text('${e['note'] ?? ''}')),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        const SizedBox(height: T.l),
+        Text('Tracker setup', style: text.titleMedium),
+        Wrap(spacing: T.s, children: [
+          for (final f in fields) InputChip(label: Text(f as String), onDeleted: () => change(() => fields.remove(f))),
+          for (final x in checks) InputChip(avatar: const Icon(Icons.check_box_outlined), label: Text(x['n'] as String), onDeleted: () => change(() => checks.remove(x))),
+        ]),
         button('Add field', () => add('Field name', (v) {
               if (!fields.contains(v) && v != 'Time') fields.add(v);
             })),
-        Text('Checklist', style: text.titleMedium),
-        for (final x in checks)
-          CheckboxListTile(
-            title: Text(x['n'] as String),
-            value: x['done'] == true,
-            onChanged: (v) => change(() => x['done'] = v),
-            secondary: IconButton(tooltip: 'Delete', icon: const Icon(Icons.close), onPressed: () => change(() => checks.remove(x))),
-          ),
-        button('Add checklist item', () => add('Checklist item', (v) => checks.add({'n': v, 'done': false}))),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text('Notes', style: text.titleMedium),
-          subtitle: Text(note.isEmpty ? 'Tap to write a note' : note),
-          onTap: prefs == null
-              ? null
-              : () async {
-                  final r = await askFields(context, 'Notes', ['Note'], [note]);
-                  if (r != null && mounted) change(() => note = r[0]);
-                },
-        ),
-        Text('Entries', style: text.titleMedium),
-        for (final e in entries)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(e['d'] as String),
-            subtitle: Text(e['f'] == null ? '${e['t']}: ${e['v']}' : (e['f'] as Map).entries.map((x) => '${x.key}: ${x.value}').join(', ')),
-            onTap: () => edit(e as Map),
-            trailing: IconButton(tooltip: 'Delete', icon: const Icon(Icons.close), onPressed: () => change(() => entries.remove(e))),
-          ),
+        button('Add checklist item', () => add('Checklist item', (v) {
+              if (!checks.any((x) => x['n'] == v)) checks.add({'n': v, 'done': false});
+            })),
       ]),
     );
   }

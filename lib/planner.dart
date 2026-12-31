@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'design.dart';
 import 'modules.dart';
+import 'reminders.dart';
 
 const kinds = ['Task', 'Self-care', 'Daily', 'Other'];
 const ranks = ['Low', 'Medium', 'High'];
@@ -95,6 +96,8 @@ Future<void> editPlan(BuildContext context, SharedPreferences p, List plans, {Ma
     plans.add({'n': name.trim(), 'k': kind, 'p': rank, 's': dayKey(start), 'u': until == null ? null : dayKey(until!), 'r': repeat, 'w': days.toList(), 'h': at, 'done': done});
   }
   await p.setString('plans', jsonEncode(plans));
+  await askPermission();
+  await syncReminders(p);
 }
 
 /// Day view. [timeline] adds the week strip and hour grid.
@@ -139,6 +142,7 @@ class _PlanViewState extends State<PlanView> {
       onChanged: (v) {
         setState(() => v == true ? done.add(key) : done.remove(key));
         prefs!.setString('plans', jsonEncode(plans));
+        syncReminders(prefs!);
       },
       title: Text(x['n'] as String),
       subtitle: Text('${x['k']}, ${ranks[x['p'] as int]} priority${x['h'] == null ? '' : ', ${x['h']}'}'),

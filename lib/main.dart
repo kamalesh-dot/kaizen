@@ -100,6 +100,20 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
       ? 0
       : (items.where((i) => i.done).length + todayPlans.where((x) => planDone(x as Map)).length + care.where((x) => careDone(x as Map)).length) / total;
 
+  List<Map> read(String key) => (jsonDecode(prefs?.getString(key) ?? '[]') as List).cast<Map>();
+
+  num todaySum(String key) => read(key).where((e) => e['d'] == today).fold<num>(0, (a, e) => a + (e['v'] as num));
+
+  List<String> get upcoming {
+    final now = DateTime.now();
+    return [
+      for (var d = 1; d <= 7; d++)
+        for (final x in plans)
+          if (occurs(x as Map, DateTime(now.year, now.month, now.day + d)))
+            '${weekdays[DateTime(now.year, now.month, now.day + d).weekday - 1]} ${x['h'] ?? ''}  ${x['n']}',
+    ].take(5).toList();
+  }
+
   void toggle(List log, String key) {
     HapticFeedback.lightImpact();
     change(() {
@@ -108,6 +122,7 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
       prefs!.setInt('xp', max(0, xp + (was ? -10 : 10)));
     });
     prefs!.setString(key, jsonEncode(key == 'plans' ? plans : care));
+    syncReminders(prefs!);
   }
 
   String get today => DateTime.now().toIso8601String().substring(0, 10);
@@ -304,7 +319,22 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
             ),
           ),
           const SizedBox(height: T.l),
-          Text('$streak day streak, $xp XP', textAlign: TextAlign.center, style: text.titleMedium),
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: xp.toDouble()),
+            duration: T.motion(context, T.slow),
+            curve: T.curve,
+            builder: (context, v, _) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              TweenAnimationBuilder<double>(
+                key: ValueKey(streak),
+                tween: Tween(begin: 0.5, end: 1),
+                duration: T.motion(context, T.slow),
+                curve: T.spring,
+                builder: (_, s, child) => Transform.scale(scale: s, child: child),
+                child: const CircleAvatar(radius: 16, backgroundColor: C.lime, child: Icon(Icons.local_fire_department, size: 20, color: C.black)),
+              ),
+              Text('  $streak day streak, ${v.round()} XP', style: text.titleMedium),
+            ]),
+          ),
           Text(const [
             'Small steps, every day.',
             'Start before you feel ready.',
@@ -324,6 +354,24 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
           ], 'Schedule', () => schedule()),
           const SizedBox(height: T.m),
           box('Today’s plan', planRows(false), 'Schedule task', () => schedule()),
+          const SizedBox(height: T.m),
+          Tilt(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('At a glance', style: text.titleMedium),
+              Text('Study: ${todaySum('study').round()} min'),
+              Text('Water: ${todaySum('water').round()} ml'),
+              Text('Sleep: ${short(todaySum('sleep'))} h'),
+              Text('Steps: ${todaySum('health').round()}'),
+            ]),
+          ),
+          const SizedBox(height: T.m),
+          Tilt(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('Coming up', style: text.titleMedium),
+              if (upcoming.isEmpty) const Text('Nothing scheduled in the next 7 days.'),
+              for (final line in upcoming) Text(line),
+            ]),
+          ),
           const SizedBox(height: T.m),
           section('Habits', true),
           const SizedBox(height: T.m),

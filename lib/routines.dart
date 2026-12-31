@@ -42,14 +42,14 @@ class _RoutinePageState extends State<RoutinePage> {
         prefs = p;
         items = jsonDecode(p.getString(key) ?? '[]') as List;
       });
-      if (kind.maintenance) askPermission();
+      if (kind.maintenance || kind == Kind.selfcare) askPermission();
     });
   }
 
   void change(VoidCallback f) {
     setState(f);
     prefs!.setString(key, jsonEncode(items));
-    if (kind.maintenance) syncReminders(prefs!);
+    if (kind.maintenance || kind == Kind.selfcare) syncReminders(prefs!);
   }
 
   /// Whether the item counts as done for its current period.
