@@ -15,7 +15,7 @@ Future<void> exportBackup(BuildContext context) async {
     final p = await SharedPreferences.getInstance();
     final text = jsonEncode({'app': 'kaizen', 'data': {for (final k in p.getKeys()) k: p.get(k)}});
     final saved = await FilePicker.saveFile(
-      fileName: 'kaizen-backup-${dayKey(DateTime.now())}.json',
+      fileName: 'orbit-backup-${dayKey(DateTime.now())}.json',
       bytes: Uint8List.fromList(utf8.encode(text)),
     );
     if (saved != null && context.mounted) _say(context, 'Backup saved');
@@ -30,7 +30,7 @@ Future<bool> restoreBackup(BuildContext context) async {
     final file = await FilePicker.pickFile();
     if (file == null) return false;
     final root = jsonDecode(utf8.decode(await file.readAsBytes()));
-    if (root is! Map || root['app'] != 'kaizen') throw const FormatException('Not a Kaizen backup');
+    if (root is! Map || root['app'] != 'kaizen') throw const FormatException('Not an Orbit backup');
     // Check every value before touching the current data.
     final data = <String, Object>{};
     for (final e in (root['data'] as Map).entries) {
@@ -46,7 +46,7 @@ Future<bool> restoreBackup(BuildContext context) async {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Restore backup?'),
-        content: const Text('This replaces everything currently in Kaizen.'),
+        content: const Text('This replaces everything currently in Orbit.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Cancel', style: TextStyle(color: Theme.of(c).colorScheme.onSurface))),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Restore')),

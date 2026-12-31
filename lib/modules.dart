@@ -12,6 +12,7 @@ import 'pages.dart';
 import 'purchases.dart';
 import 'routines.dart';
 import 'study.dart';
+import 'tasks.dart';
 
 final themeMode = ValueNotifier(ThemeMode.system);
 String dayKey(DateTime d) => d.toIso8601String().substring(0, 10);
@@ -312,10 +313,10 @@ class _MoreState extends State<More> {
           crossAxisSpacing: T.m,
           childAspectRatio: 1.15,
           children: [
-            tile(Icons.check_circle_outline, 'Tasks', const ItemsPage(habits: false)),
+            tile(Icons.check_circle_outline, 'Tasks', const TasksPage()),
             tile(Icons.repeat, 'Habits', const ItemsPage(habits: true)),
             tile(Icons.shopping_bag, 'Purchases', const PurchasesPage()),
-            for (final k in Kind.values) tile(k.icon, k.title, RoutinePage(k)),
+            for (final k in Kind.values) if (k != Kind.selfcare) tile(k.icon, k.title, RoutinePage(k)),
             tile(Module.study.icon, 'Study', const StudyPage()),
             tile(Module.health.icon, 'Health', const HealthPage()),
             tile(Module.money.icon, 'Finance', const FinancePage()),

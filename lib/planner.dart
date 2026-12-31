@@ -19,13 +19,37 @@ List plansFrom(SharedPreferences p) {
     p.setString('plans', jsonEncode(plans));
     p.setBool('moved', true);
   }
+  // Once: fold Important tasks and the self-care checklist into this list.
+  if (p.getBool('merged') != true) {
+    final now = DateTime.now();
+    final today = dayKey(now), yesterday = dayKey(DateTime(now.year, now.month, now.day - 1));
+    final items = jsonDecode(p.getString('items') ?? '[]') as List;
+    for (final i in items.where((i) => i['h'] != true)) {
+      final done = i['d'] == true;
+      plans.add({'n': i['n'], 'k': 'Task', 'p': i['p'] ?? 1, 's': done ? yesterday : today, 'u': null, 'r': 'Once', 'w': [], 'h': null, 'done': done ? [yesterday] : []});
+    }
+    for (final i in jsonDecode(p.getString('routine:selfcare') ?? '[]') as List) {
+      final log = i['log'] as List;
+      plans.add({'n': i['n'], 'k': 'Self-care', 'p': 1, 's': log.isEmpty ? today : log.first, 'u': null, 'r': 'Daily', 'w': [], 'h': null, 'done': log});
+    }
+    p.setString('plans', jsonEncode(plans));
+    p.setString('items', jsonEncode(items.where((i) => i['h'] == true).toList()));
+    p.remove('routine:selfcare');
+    p.setBool('merged', true);
+  }
   return plans;
 }
 
 bool occurs(Map x, DateTime d) {
   final key = dayKey(d);
+  if (x['r'] == 'Once') {
+    // Finished: only on the day it was done. Unfinished: carries over to today.
+    final done = x['done'] as List;
+    if (done.isNotEmpty) return done.contains(key);
+    final today = dayKey(DateTime.now()), start = x['s'] as String;
+    return key == (start.compareTo(today) < 0 ? today : start);
+  }
   if (key.compareTo(x['s'] as String) < 0) return false;
-  if (x['r'] == 'Once') return key == x['s'];
   if (x['u'] != null && key.compareTo(x['u'] as String) > 0) return false;
   return x['r'] == 'Daily' || (x['w'] as List).contains(d.weekday);
 }
@@ -102,7 +126,7 @@ Future<void> editPlan(BuildContext context, SharedPreferences p, List plans, {Ma
   final done = old?['done'] ?? [];
   plans.remove(old);
   if (action == 'save') {
-    plans.add({'n': name.trim(), 'k': kind, 'p': rank, 's': dayKey(start), 'u': until == null ? null : dayKey(until!), 'r': repeat, 'w': days.toList(), 'h': at, 'e': at != null && end != null && end!.compareTo(at!) > 0 ? end : null, 'done': done});
+    plans.add({'n': name.trim(), 'k': kind, 'p': rank, 's': dayKey(start), 'u': until == null ? null : dayKey(until!), 'r': repeat, 'w': days.toList(), 'top': old?['top'], 'h': at, 'e': at != null && end != null && end!.compareTo(at!) > 0 ? end : null, 'done': done});
   }
   await p.setString('plans', jsonEncode(plans));
   await askPermission();

@@ -15,11 +15,11 @@ jobs:
         run: curl -fL -o assets/SpaceGrotesk.ttf "https://raw.githubusercontent.com/google/fonts/main/ofl/spacegrotesk/SpaceGrotesk%5Bwght%5D.ttf"
       - name: Create Android project
         run: flutter create --platforms=android --org com.personal --project-name life_tracker .
-      - name: Apply Kaizen name and icon
+      - name: Apply Orbit name and icon
         run: |
           cp -r branding/res/. android/app/src/main/res/
-          sed -i 's/android:label="[^"]*"/android:label="Kaizen"/' android/app/src/main/AndroidManifest.xml
-          grep -q 'android:label="Kaizen"' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="[^"]*"/android:label="Orbit"/' android/app/src/main/AndroidManifest.xml
+          grep -q 'android:label="Orbit"' android/app/src/main/AndroidManifest.xml
       - name: Allow reminders
         run: |
           M=android/app/src/main/AndroidManifest.xml
@@ -61,5 +61,5 @@ jobs:
         run: flutter build apk --release --build-number=${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         with:
-          name: kaizen-apk
+          name: orbit-apk
           path: build/app/outputs/flutter-apk/app-release.apk

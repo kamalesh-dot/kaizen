@@ -23,7 +23,7 @@ Future<void> main() async {
   runApp(ValueListenableBuilder(
     valueListenable: themeMode,
     builder: (_, mode, __) => MaterialApp(
-      title: 'Kaizen',
+      title: 'Orbit',
       debugShowCheckedModeBanner: false,
       theme: T.theme(Brightness.light),
       darkTheme: T.theme(Brightness.dark),
@@ -141,10 +141,10 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
     setState(() {
+      plans = plansFrom(p);
       items.addAll((jsonDecode(p.getString('items') ?? '[]') as List).map(Item.fromJson));
       day = p.getString('day') ?? today;
       prefs = p;
-      plans = plansFrom(p);
       sunday = jsonDecode(p.getString('routine:sunday') ?? '[]') as List;
       care = jsonDecode(p.getString('routine:selfcare') ?? '[]') as List;
       newDay();
@@ -275,15 +275,25 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
       await editPlan(context, prefs!, plans, old: old, day: DateTime.now());
       if (mounted) change(() {});
     }
+    void star(Map x) {
+      final picked = todayPlans.where((y) => y['top'] == today).length;
+      if (x['top'] != today && picked >= 3) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('You already have 3. Unstar one first.')));
+        return;
+      }
+      change(() => x['top'] = x['top'] == today ? null : today);
+      prefs!.setString('plans', jsonEncode(plans));
+    }
+
+    Widget row(Map x) => Row(children: [
+          Expanded(child: CheckRow(Item(x['n'] as String, false, planDone(x)), () => toggle(x['done'] as List, 'plans'), () => schedule(x))),
+          IconButton(tooltip: x['top'] == today ? 'Remove from Top 3' : 'Add to Top 3', icon: Icon(x['top'] == today ? Icons.star : Icons.star_border), onPressed: () => star(x)),
+        ]);
     List<Widget> planRows(bool selfCare) => [
           for (final x in todayPlans)
-            if ((x['k'] == 'Self-care') == selfCare)
-              CheckRow(Item(x['n'] as String, false, planDone(x as Map)), () => toggle(x['done'] as List, 'plans'), () => schedule(x)),
+            if (x['top'] != today && (x['k'] == 'Self-care') == selfCare) row(x as Map),
         ];
-    Future<void> openCare() async {
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => const RoutinePage(Kind.selfcare)));
-      if (mounted) change(() => care = jsonDecode(prefs!.getString('routine:selfcare') ?? '[]') as List);
-    }
+    final top = [for (final x in todayPlans) if (x['top'] == today) row(x as Map)];
 
     return Scaffold(
       body: SafeArea(
@@ -348,23 +358,16 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
             'Rest is part of the work.',
           ][now.day % 5], textAlign: TextAlign.center, style: text.bodyMedium),
           const SizedBox(height: T.xl),
+          box('Top 3 today', top.isEmpty ? [const Text('Tap the star on up to three tasks below.')] : top, 'Schedule task', () => schedule()),
+          const SizedBox(height: T.m),
           box('Today’s plan', planRows(false), 'Schedule task', () => schedule()),
           const SizedBox(height: T.m),
           section('Habits', true),
           const SizedBox(height: T.m),
-          section('Important tasks', false),
           const SizedBox(height: T.s),
-          Text('Press and hold an item to edit or delete it.', style: text.labelMedium),
+          Text('Press and hold a task or habit to edit or delete it.', style: text.labelMedium),
           const SizedBox(height: T.m),
-          box('Self-care', [
-            ...planRows(true),
-            for (final x in care) CheckRow(Item(x['n'] as String, false, careDone(x as Map)), () => toggle(x['log'] as List, 'routine:selfcare'), openCare),
-            TextButton(
-              style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface),
-              onPressed: prefs == null ? null : openCare,
-              child: const Text('Open self-care checklist'),
-            ),
-          ], 'Schedule', () => schedule()),
+          box('Self-care', planRows(true), 'Schedule', () => schedule()),
           const SizedBox(height: T.m),
           if (sundayToday.isNotEmpty) ...[
             Tilt(
