@@ -165,6 +165,7 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
   void save() {
     prefs?.setString('items', jsonEncode(items));
     prefs?.setString('day', day);
+    prefs?.setString('widgetScore', '$day:${(dayScore * 100).round()}');
     if (total > 0) prefs?.setDouble('score:$day', dayScore);
   }
 

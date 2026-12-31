@@ -11,6 +11,7 @@ import 'health.dart';
 import 'pages.dart';
 import 'purchases.dart';
 import 'routines.dart';
+import 'report.dart';
 import 'study.dart';
 import 'tasks.dart';
 
@@ -338,6 +339,11 @@ class _MoreState extends State<More> {
             const SizedBox(height: T.s),
             Text('${prefs?.getInt('xp') ?? 0} XP', style: text.titleMedium),
           ]),
+        ),
+        ListTile(
+          leading: const Icon(Icons.summarize),
+          title: const Text('Weekly report'),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReportPage())),
         ),
         ListTile(
           leading: const Icon(Icons.bar_chart),
