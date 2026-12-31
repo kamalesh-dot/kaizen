@@ -5,9 +5,8 @@ import 'design.dart';
 import 'modules.dart';
 
 const metrics = [
-  Module('water', 'Water', 'ml', Icons.water_drop),
+  Module('glasses', 'Water', 'glasses', Icons.water_drop),
   Module('sleep', 'Sleep', 'h', Icons.bedtime),
-  Module('weight', 'Weight', 'kg', Icons.monitor_weight),
   Module('health', 'Steps', 'steps', Icons.directions_walk),
 ];
 

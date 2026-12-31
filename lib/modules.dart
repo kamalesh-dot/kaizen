@@ -96,7 +96,7 @@ class _ModulePageState extends State<ModulePage> {
   }
 
   Future<void> edit([Map<String, dynamic>? old]) async {
-    var title = old?['t'] as String? ?? (const ['ml', 'h', 'kg', 'steps'].contains(m.unit) ? m.title : '');
+    var title = old?['t'] as String? ?? (const ['glasses', 'h', 'steps'].contains(m.unit) ? m.title : '');
     var value = old == null ? '' : '${old['v']}';
     var date = old == null ? DateTime.now() : DateTime.parse(old['d'] as String);
     var time = old?['h'] as String?;

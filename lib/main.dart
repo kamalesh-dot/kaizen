@@ -7,6 +7,7 @@ import 'design.dart';
 import 'modules.dart';
 import 'planner.dart';
 import 'routines.dart';
+import 'steps.dart';
 import 'reminders.dart';
 
 Future<void> main() async {
@@ -361,9 +362,6 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text('At a glance', style: text.titleMedium),
               Text('Study: ${todaySum('study').round()} min'),
-              Text('Water: ${todaySum('water').round()} ml'),
-              Text('Sleep: ${short(todaySum('sleep'))} h'),
-              Text('Steps: ${todaySum('health').round()}'),
             ]),
           ),
           const SizedBox(height: T.m),
@@ -372,6 +370,8 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
           section('Important tasks', false),
           const SizedBox(height: T.m),
           Text('Press and hold an item to edit or delete it.', style: text.labelMedium),
+          const SizedBox(height: T.m),
+          const HealthBox(),
         ]),
       ),
     );

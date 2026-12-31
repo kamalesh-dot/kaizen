@@ -157,6 +157,22 @@ class _CustomPageState extends State<CustomPage> {
       ),
     );
     if (action == null || !mounted) return;
+    // Pace (min per km) is worked out when there are Pace and KM or Distance fields.
+    String? find(List<String> names) {
+      for (final f in fields) {
+        if (names.contains('$f'.toLowerCase())) return '$f';
+      }
+      return null;
+    }
+    final pace = find(['pace']), km = find(['km', 'distance']);
+    if (pace != null && km != null) {
+      final d = double.tryParse('${values[km] ?? ''}') ?? 0;
+      final t = double.tryParse('${values['Time'] ?? ''}') ?? 0;
+      if (d > 0 && t > 0) {
+        final sec = (t * 60 / d).round();
+        values[pace] = '${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')} /km';
+      }
+    }
     change(() {
       entries.remove(old);
       if (action == 'save') {

@@ -125,6 +125,22 @@ class _PlanViewState extends State<PlanView> {
 
   int minutes(String t) => int.parse(t.substring(0, 2)) * 60 + int.parse(t.substring(3));
 
+  /// Moves a task to another hour, keeping its length. Repeats move together.
+  void drop(Map x, int h) {
+    String clock(int m) => '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
+    final old = minutes(x['h'] as String);
+    final next = h * 60 + old % 60;
+    setState(() {
+      if (x['e'] != null) {
+        final end = next + minutes(x['e'] as String) - old;
+        x['e'] = clock(end > 1439 ? 1439 : end);
+      }
+      x['h'] = clock(next);
+    });
+    prefs!.setString('plans', jsonEncode(plans));
+    syncReminders(prefs!);
+  }
+
   Widget grid() {
     final first = DateTime(day.year, day.month);
     final count = DateTime(day.year, day.month + 1, 0).day;
@@ -139,7 +155,7 @@ class _PlanViewState extends State<PlanView> {
           }),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             Text('$n'),
-            if (plans.any((x) => occurs(x as Map, DateTime(day.year, day.month, n)))) const Icon(Icons.circle, size: 10, color: C.lime),
+            if (plans.any((x) => x['h'] != null && occurs(x as Map, DateTime(day.year, day.month, n)))) const Icon(Icons.circle, size: 10, color: C.lime),
           ]),
         ),
     ]);
@@ -185,7 +201,7 @@ class _PlanViewState extends State<PlanView> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final list = [for (final x in plans) if (occurs(x as Map, day)) x]..sort((a, b) => (b['p'] as int).compareTo(a['p'] as int));
+    final list = [for (final x in plans) if (occurs(x as Map, day) && (!widget.timeline || x['h'] != null)) x]..sort((a, b) => (b['p'] as int).compareTo(a['p'] as int));
     if (!widget.timeline) {
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Today’s plan', style: text.titleMedium),
@@ -208,7 +224,7 @@ class _PlanViewState extends State<PlanView> {
         IconButton(tooltip: 'Previous week', icon: const Icon(Icons.chevron_left), onPressed: () => page(-1)),
         IconButton(tooltip: 'Next week', icon: const Icon(Icons.chevron_right), onPressed: () => page(1)),
       ]),
-      floatingActionButton: FloatingActionButton(tooltip: 'Add', onPressed: () => edit(), child: const Icon(Icons.add)),
+      floatingActionButton: FloatingActionButton(tooltip: 'Add', onPressed: () => edit(time: '09:00'), child: const Icon(Icons.add)),
       body: month ? grid() : Column(children: [
         Row(children: [
           for (var n = 0; n < 7; n++)
@@ -226,11 +242,13 @@ class _PlanViewState extends State<PlanView> {
         ]),
         Expanded(
           child: ListView(padding: const EdgeInsets.fromLTRB(T.m, T.s, T.m, 96), children: [
-            for (final x in list.where((x) => hour(x) == null)) tile(x),
             for (var h = 0; h < 24; h++)
-              InkWell(
+              DragTarget<Map>(
+                onAcceptWithDetails: (d) => drop(d.data, h),
+                builder: (_, hovering, __) => InkWell(
                 onTap: () => edit(time: '${h.toString().padLeft(2, '0')}:00'),
                 child: Container(
+                  color: hovering.isEmpty ? null : C.lime.withAlpha(60),
                   constraints: const BoxConstraints(minHeight: 56),
                   decoration: const BoxDecoration(border: Border(top: BorderSide(color: C.slate))),
                   child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -238,15 +256,19 @@ class _PlanViewState extends State<PlanView> {
                     Expanded(
                       child: Column(children: [
                         for (final x in list.where((x) => hour(x) == h))
-                          Container(
+                          LongPressDraggable<Map>(
+                            data: x as Map,
+                            feedback: Material(color: C.lime, child: Padding(padding: const EdgeInsets.all(T.m), child: Text(x['n'] as String, style: const TextStyle(color: C.black)))),
+                            child: Container(
                             constraints: BoxConstraints(minHeight: x['e'] == null ? 56 : (minutes(x['e'] as String) - minutes(x['h'] as String)) * 56 / 60),
                             decoration: const BoxDecoration(border: Border(left: BorderSide(color: C.lime, width: 6))),
                             child: tile(x),
-                          ),
+                          )),
                       ]),
                     ),
                   ]),
                 ),
+              ),
               ),
           ]),
         ),
