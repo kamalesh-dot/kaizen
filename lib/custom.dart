@@ -210,13 +210,13 @@ class _CustomPageState extends State<CustomPage> {
         ),
         const SizedBox(height: T.m),
         if (entries.isEmpty)
-          const Text('No entries yet. Tap + to add.')
+          const Empty('No entries yet. Tap + to add.')
         else if (view == 1)
           chart()
         else if (view == 2)
           board()
         else
-          SingleChildScrollView(
+          Panel(child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: DataTable(
               showCheckboxColumn: false,
@@ -236,7 +236,7 @@ class _CustomPageState extends State<CustomPage> {
                   ),
               ],
             ),
-          ),
+          )),
         const SizedBox(height: T.l),
         Text('Tracker setup', style: text.titleMedium),
         Wrap(spacing: T.s, children: [

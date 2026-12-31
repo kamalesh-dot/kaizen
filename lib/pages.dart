@@ -53,7 +53,7 @@ class _ItemsPageState extends State<ItemsPage> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.habits ? 'Habits' : 'Tasks', style: text.titleMedium)),
       body: list.isEmpty
-          ? const Center(child: Text('Add your first one from Today.'))
+          ? const Center(child: Empty('Add your first one from Today.'))
           : widget.habits
               ? ListView(padding: const EdgeInsets.all(T.l), children: [
                   for (final i in list) ...[

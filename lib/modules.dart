@@ -44,7 +44,7 @@ class Bars extends StatelessWidget {
         for (final v in values)
           Expanded(
             child: TweenAnimationBuilder<double>(
-              tween: Tween(end: v / top),
+              tween: Tween(begin: 0, end: v / top),
               duration: T.motion(context, T.slow),
               curve: T.curve,
               builder: (_, h, __) => Container(
@@ -199,7 +199,7 @@ class _ModulePageState extends State<ModulePage> {
         if (m == Module.study)
           for (final s in {for (final e in entries) e['t'] as String})
             Text('$s: ${entries.where((e) => e['t'] == s).fold(0.0, (a, e) => a + (e['v'] as num)).round()} min in total', style: text.titleMedium),
-        if (shown.isEmpty) Text('Nothing here yet. Tap + to add.', style: text.bodyMedium),
+        if (shown.isEmpty) const Empty('Nothing here yet. Tap + to add.'),
         for (final (n, e) in shown.indexed) ...[
           if (m == Module.calendar && (n == 0 || shown[n - 1]['d'] != e['d']))
             Padding(
@@ -260,6 +260,31 @@ class _MoreState extends State<More> {
     if (mounted) setState(() {});
   }
 
+  Widget tile(IconData icon, String title, Widget page, {String? custom}) => Rise(
+        child: Material(
+          color: Theme.of(context).colorScheme.surfaceContainer,
+          elevation: 6,
+          shadowColor: C.black,
+          borderRadius: BorderRadius.circular(T.radius),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(T.radius),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => page)),
+            child: Padding(
+              padding: const EdgeInsets.all(T.m),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  CircleAvatar(backgroundColor: C.lime, child: Icon(icon, color: C.black)),
+                  const Spacer(),
+                  if (custom != null) IconButton(tooltip: 'Delete tracker', icon: const Icon(Icons.delete_outline), onPressed: () => deleteTracker(custom)),
+                ]),
+                const Spacer(),
+                Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
+              ]),
+            ),
+          ),
+        ),
+      );
+
   Future<void> addTracker() async {
     final r = await askFields(context, 'New tracker (time is always included)', ['Name', 'Fields, comma separated', 'Checklist, comma separated', 'Note']);
     final list = prefs!.getStringList('custom') ?? [];
@@ -278,51 +303,41 @@ class _MoreState extends State<More> {
       child: ListView(padding: const EdgeInsets.all(T.l), children: [
         if (!widget.profile) ...[
         Text('Trackers', style: text.headlineMedium),
-        for (final habits in [false, true])
-          ListTile(
-            leading: Icon(habits ? Icons.repeat : Icons.check_circle_outline),
-            title: Text(habits ? 'Habits' : 'Tasks'),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ItemsPage(habits: habits))),
-          ),
-        ListTile(
-          leading: const Icon(Icons.shopping_bag),
-          title: const Text('Purchases'),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PurchasesPage())),
+        const SizedBox(height: T.m),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: T.m,
+          crossAxisSpacing: T.m,
+          childAspectRatio: 1.15,
+          children: [
+            tile(Icons.check_circle_outline, 'Tasks', const ItemsPage(habits: false)),
+            tile(Icons.repeat, 'Habits', const ItemsPage(habits: true)),
+            tile(Icons.shopping_bag, 'Purchases', const PurchasesPage()),
+            for (final k in Kind.values) tile(k.icon, k.title, RoutinePage(k)),
+            tile(Module.study.icon, 'Study', const StudyPage()),
+            tile(Module.health.icon, 'Health', const HealthPage()),
+            tile(Module.money.icon, 'Finance', const FinancePage()),
+            tile(Module.goals.icon, 'Goals', const GoalsPage()),
+            for (final n in prefs?.getStringList('custom') ?? <String>[]) tile(Icons.dashboard, n, CustomPage(n), custom: n),
+          ],
         ),
-        for (final k in Kind.values)
-          ListTile(
-            leading: Icon(k.icon),
-            title: Text(k.title),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RoutinePage(k))),
-          ),
-        for (final m in [
-          ...Module.values.skip(1),
-          for (final n in prefs?.getStringList('custom') ?? <String>[]) Module('c:$n', n, '', Icons.dashboard),
-        ])
-          ListTile(
-            leading: Icon(m.icon),
-            title: Text(m.title),
-            trailing: m.name.startsWith('c:')
-                ? IconButton(tooltip: 'Delete tracker', icon: const Icon(Icons.delete_outline), onPressed: () => deleteTracker(m.title))
-                : null,
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => switch (m.name) {
-              'money' => const FinancePage(),
-              'study' => const StudyPage(),
-              'health' => const HealthPage(),
-              'goals' => const GoalsPage(),
-              _ => m.name.startsWith('c:') ? CustomPage(m.title) : ModulePage(m),
-            })),
-          ),
-        TextButton.icon(
-          style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface),
-          onPressed: prefs == null ? null : addTracker,
-          icon: const Icon(Icons.add),
-          label: const Text('New tracker'),
-        ),
+        const SizedBox(height: T.m),
+        FilledButton.icon(onPressed: prefs == null ? null : addTracker, icon: const Icon(Icons.add), label: const Text('New tracker')),
         ],
         if (widget.profile) ...[
         Text('Profile', style: text.headlineMedium),
-        Text('${streakFrom(prefs)} day streak, ${prefs?.getInt('xp') ?? 0} XP', style: text.titleMedium),
+        const SizedBox(height: T.m),
+        Panel(
+          child: Column(children: [
+            const CircleAvatar(radius: 32, backgroundColor: C.lime, child: Icon(Icons.local_fire_department, size: 36, color: C.black)),
+            Text('${streakFrom(prefs)}', style: text.displayLarge),
+            Text('day streak', style: text.labelMedium),
+            const SizedBox(height: T.s),
+            Text('${prefs?.getInt('xp') ?? 0} XP', style: text.titleMedium),
+          ]),
+        ),
         ListTile(
           leading: const Icon(Icons.bar_chart),
           title: const Text('Insights'),

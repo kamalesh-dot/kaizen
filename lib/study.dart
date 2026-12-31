@@ -198,8 +198,12 @@ class _StudyPageState extends State<StudyPage> {
           onSelectionChanged: (s) => setState(() => days = s.first),
         ),
         const SizedBox(height: T.l),
-        Text('${sum(shown, 'v')} min', style: text.headlineMedium),
-        Text('${sum(shown, 'q')} questions, ${accuracy(shown)} accuracy', style: text.titleMedium),
+        Panel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${sum(shown, 'v')} min', style: text.headlineMedium),
+            Text('${sum(shown, 'q')} questions, ${accuracy(shown)} accuracy', style: text.titleMedium),
+          ]),
+        ),
         const SizedBox(height: T.l),
         Text('Minutes, last 7 days', style: text.labelMedium),
         Bars(week),
@@ -221,7 +225,7 @@ class _StudyPageState extends State<StudyPage> {
               ],
             ),
           ),
-        if (shown.isEmpty) const Text('No sessions yet. Tap + to add.'),
+        if (shown.isEmpty) const Empty('No sessions yet. Tap + to add.'),
         for (final e in shown)
           ListTile(
             contentPadding: EdgeInsets.zero,

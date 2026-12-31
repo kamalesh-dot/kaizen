@@ -129,6 +129,7 @@ class _GoalsPageState extends State<GoalsPage> {
         child: const Icon(Icons.add),
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(T.l, T.m, T.l, 96), children: [
+        if (goals.isEmpty) const Empty('No goals yet. Tap + to add.'),
         Center(
           child: TweenAnimationBuilder<double>(
             tween: Tween(end: average),
@@ -141,8 +142,9 @@ class _GoalsPageState extends State<GoalsPage> {
           ),
         ),
         for (final g in goals)
-          ExpansionTile(
-            key: ObjectKey(g),
+          Panel(key: ObjectKey(g), child: ExpansionTile(
+            shape: const Border(),
+            collapsedShape: const Border(),
             title: Text(g['t'] as String, style: text.titleMedium),
             subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(dueText(g as Map)),
@@ -173,7 +175,7 @@ class _GoalsPageState extends State<GoalsPage> {
                 ),
               ]),
             ],
-          ),
+          )),
       ]),
     );
   }

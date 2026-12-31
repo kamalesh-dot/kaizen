@@ -37,7 +37,28 @@ abstract final class T {
     final bg = dark ? C.black : C.ivory;
     final fg = dark ? C.ivory : C.black;
     final card = dark ? C.slate : C.silver;
+    final round = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
+    final lime = WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? C.lime : null);
+    final onLime = WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? C.black : fg);
     return ThemeData(
+      fontFamily: 'SpaceGrotesk',
+      pageTransitionsTheme: const PageTransitionsTheme(builders: {TargetPlatform.android: DepthTransition()}),
+      appBarTheme: AppBarTheme(backgroundColor: bg, foregroundColor: fg, elevation: 0, scrolledUnderElevation: 0),
+      filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(backgroundColor: C.lime, foregroundColor: C.black, shape: round, elevation: 4, minimumSize: const Size(96, 48))),
+      textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: fg, shape: round)),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: C.lime, foregroundColor: C.black, elevation: 10, shape: round),
+      inputDecorationTheme: InputDecorationTheme(
+        floatingLabelStyle: TextStyle(color: fg),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: C.slate)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: fg, width: 2)),
+        contentPadding: const EdgeInsets.all(T.m),
+      ),
+      textSelectionTheme: TextSelectionThemeData(cursorColor: fg),
+      checkboxTheme: CheckboxThemeData(fillColor: lime, checkColor: const WidgetStatePropertyAll(C.black), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
+      segmentedButtonTheme: SegmentedButtonThemeData(style: ButtonStyle(backgroundColor: lime, foregroundColor: onLime)),
+      chipTheme: ChipThemeData(selectedColor: C.lime, checkmarkColor: C.black, secondaryLabelStyle: const TextStyle(color: C.black), shape: round),
+      dialogTheme: DialogThemeData(backgroundColor: bg, elevation: 16, shadowColor: C.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(T.radius))),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(color: C.lime, linearTrackColor: C.slate),
       useMaterial3: true,
       scaffoldBackgroundColor: bg,
       splashColor: C.lime.withAlpha(50),
@@ -98,6 +119,85 @@ class Rise extends StatelessWidget {
               ..rotateX(0.12 * (1 - v)),
             child: child,
           ),
+        ),
+      );
+}
+
+/// Raised, layered card used across screens.
+class Panel extends StatelessWidget {
+  const Panel({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Rise(
+        child: Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(bottom: T.m),
+          padding: const EdgeInsets.all(T.l),
+          decoration: BoxDecoration(
+            gradient: cardGradient(context),
+            borderRadius: BorderRadius.circular(T.radius),
+            border: Border.all(color: C.ivory.withAlpha(90)),
+            boxShadow: [BoxShadow(color: C.black.withAlpha(50), blurRadius: 24, offset: const Offset(0, 12))],
+          ),
+          child: Material(type: MaterialType.transparency, child: child),
+        ),
+      );
+}
+
+/// Pages swing in from depth.
+class DepthTransition extends PageTransitionsBuilder {
+  const DepthTransition();
+  @override
+  Widget buildTransitions<V>(PageRoute<V> route, BuildContext context, Animation<double> a, Animation<double> b, Widget child) {
+    if (MediaQuery.of(context).disableAnimations) return child;
+    return AnimatedBuilder(
+      animation: a,
+      child: child,
+      builder: (context, child) {
+        final v = T.curve.transform(a.value);
+        return Opacity(
+          opacity: v,
+          child: Transform(
+            alignment: Alignment.centerLeft,
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, 0.001)
+              ..setTranslationRaw(60 * (1 - v), 0, 0)
+              ..rotateY(-0.18 * (1 - v)),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Empty screen artwork: stacked, tilted tiles.
+class Empty extends StatelessWidget {
+  const Empty(this.message, {super.key});
+  final String message;
+  @override
+  Widget build(BuildContext context) => Rise(
+        child: Padding(
+          padding: const EdgeInsets.all(T.xl),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(
+              width: 140,
+              height: 120,
+              child: Stack(alignment: Alignment.center, children: [
+                for (final (turn, color) in [(-0.25, C.slate), (0.18, C.silver), (0.0, C.lime)])
+                  Transform.rotate(
+                    angle: turn,
+                    child: Container(
+                      width: 84,
+                      height: 84,
+                      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(20), boxShadow: [BoxShadow(color: C.black.withAlpha(60), blurRadius: 14, offset: const Offset(0, 8))]),
+                    ),
+                  ),
+                const Icon(Icons.add, size: 36, color: C.black),
+              ]),
+            ),
+            Text(message, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+          ]),
         ),
       );
 }

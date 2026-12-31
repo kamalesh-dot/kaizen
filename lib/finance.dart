@@ -151,16 +151,7 @@ class _FinancePageState extends State<FinancePage> {
     final byCategory = {
       for (final k in categories) k: total(shown.where((e) => (e['c'] ?? 'Other') == k), false),
     };
-    Widget card(List<Widget> children) => Container(
-          margin: const EdgeInsets.only(bottom: T.m),
-          padding: const EdgeInsets.all(T.l),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainer,
-            borderRadius: BorderRadius.circular(T.radius),
-            boxShadow: [BoxShadow(color: C.black.withAlpha(50), blurRadius: 20, offset: const Offset(0, 10))],
-          ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-        );
+    Widget card(List<Widget> children) => Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children));
 
     return Scaffold(
       appBar: AppBar(title: Text('Finance', style: text.titleMedium)),
@@ -206,7 +197,7 @@ class _FinancePageState extends State<FinancePage> {
               bar(e.value / spent),
             ],
           ]),
-        if (shown.isEmpty) const Text('No entries this month. Tap + to add.'),
+        if (shown.isEmpty) const Empty('No entries this month. Tap + to add.'),
         for (final e in shown)
           ListTile(
             contentPadding: EdgeInsets.zero,

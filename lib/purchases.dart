@@ -85,16 +85,21 @@ class _PurchasesPageState extends State<PurchasesPage> {
       appBar: AppBar(title: Text('Purchases', style: text.titleMedium)),
       floatingActionButton: FloatingActionButton(tooltip: 'Add', onPressed: prefs == null ? null : () => edit(), child: const Icon(Icons.add)),
       body: ListView(padding: const EdgeInsets.fromLTRB(T.l, T.m, T.l, 96), children: [
-        Text(rupees(items.fold(0.0, (s, e) => s + (e['p'] as num))), style: text.headlineMedium),
-        Text('${items.length} purchases', style: text.labelMedium),
+        Panel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(rupees(items.fold(0.0, (s, e) => s + (e['p'] as num))), style: text.headlineMedium),
+            Text('${items.length} purchases', style: text.labelMedium),
+          ]),
+        ),
+        if (items.isEmpty) const Empty('No purchases yet. Tap + to add.'),
         for (final e in items)
-          ListTile(
+          Panel(child: ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(e['n'] as String),
             subtitle: Text('${MaterialLocalizations.of(context).formatMediumDate(DateTime.parse(e['d'] as String))}${e['s'] == '' ? '' : ', ${e['s']}'}'),
             trailing: Text(rupees((e['p'] as num).toDouble()), style: text.titleMedium),
             onTap: () => edit(e as Map),
-          ),
+          )),
       ]),
     );
   }
