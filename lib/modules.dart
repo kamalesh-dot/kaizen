@@ -32,12 +32,13 @@ String short(num v) => v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFix
 
 /// Seven-day (or any length) bar chart in the app palette.
 class Bars extends StatelessWidget {
-  const Bars(this.values, {super.key});
+  const Bars(this.values, {super.key, this.labels});
   final List<double> values;
+  final List<String>? labels;
   @override
   Widget build(BuildContext context) {
     final top = values.fold(1.0, max);
-    return SizedBox(
+    final chart = SizedBox(
       height: 120,
       child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
         for (final v in values)
@@ -55,6 +56,11 @@ class Bars extends StatelessWidget {
           ),
       ]),
     );
+    if (labels == null) return chart;
+    Widget row(List<String> words) => Row(children: [
+          for (final w in words) Expanded(child: Text(w, textAlign: TextAlign.center, maxLines: 1, style: Theme.of(context).textTheme.labelSmall)),
+        ]);
+    return Column(children: [row([for (final v in values) short(v)]), chart, row(labels!)]);
   }
 }
 
@@ -234,6 +240,26 @@ class _MoreState extends State<More> {
     });
   }
 
+  Future<void> deleteTracker(String name) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Delete $name?'),
+        content: const Text('All its entries will be removed.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Cancel', style: TextStyle(color: Theme.of(c).colorScheme.onSurface))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await prefs!.setStringList('custom', (prefs!.getStringList('custom') ?? []).where((n) => n != name).toList());
+    for (final k in ['c', 'fields', 'check', 'note']) {
+      await prefs!.remove('$k:$name');
+    }
+    if (mounted) setState(() {});
+  }
+
   Future<void> addTracker() async {
     final r = await askFields(context, 'New tracker (time is always included)', ['Name', 'Fields, comma separated', 'Checklist, comma separated', 'Note']);
     final list = prefs!.getStringList('custom') ?? [];
@@ -276,6 +302,9 @@ class _MoreState extends State<More> {
           ListTile(
             leading: Icon(m.icon),
             title: Text(m.title),
+            trailing: m.name.startsWith('c:')
+                ? IconButton(tooltip: 'Delete tracker', icon: const Icon(Icons.delete_outline), onPressed: () => deleteTracker(m.title))
+                : null,
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => switch (m.name) {
               'money' => const FinancePage(),
               'study' => const StudyPage(),

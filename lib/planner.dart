@@ -39,6 +39,7 @@ Future<void> editPlan(BuildContext context, SharedPreferences p, List plans, {Ma
   DateTime? until = old?['u'] == null ? null : DateTime.parse(old!['u'] as String);
   final days = <int>{...?(old?['w'] as List?)?.cast<int>()};
   var at = old == null ? time : old['h'] as String?;
+  var end = old?['e'] as String?;
   final action = await showDialog<String>(
     context: context,
     builder: (c) => StatefulBuilder(builder: (c, refresh) {
@@ -73,7 +74,15 @@ Future<void> editPlan(BuildContext context, SharedPreferences p, List plans, {Ma
                 final t = await showTimePicker(context: c, initialTime: TimeOfDay.now());
                 if (t != null && c.mounted) refresh(() => at = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}');
               },
-              child: Text(at ?? 'Set time (optional)'),
+              child: Text(at ?? 'Set start time (optional)'),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: Theme.of(c).colorScheme.onSurface),
+              onPressed: () async {
+                final t = await showTimePicker(context: c, initialTime: TimeOfDay.now());
+                if (t != null && c.mounted) refresh(() => end = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}');
+              },
+              child: Text(end == null ? 'Set end time (optional)' : 'Ends $end'),
             ),
           ]),
         ),
@@ -93,7 +102,7 @@ Future<void> editPlan(BuildContext context, SharedPreferences p, List plans, {Ma
   final done = old?['done'] ?? [];
   plans.remove(old);
   if (action == 'save') {
-    plans.add({'n': name.trim(), 'k': kind, 'p': rank, 's': dayKey(start), 'u': until == null ? null : dayKey(until!), 'r': repeat, 'w': days.toList(), 'h': at, 'done': done});
+    plans.add({'n': name.trim(), 'k': kind, 'p': rank, 's': dayKey(start), 'u': until == null ? null : dayKey(until!), 'r': repeat, 'w': days.toList(), 'h': at, 'e': at != null && end != null && end!.compareTo(at!) > 0 ? end : null, 'done': done});
   }
   await p.setString('plans', jsonEncode(plans));
   await askPermission();
@@ -112,6 +121,29 @@ class _PlanViewState extends State<PlanView> {
   SharedPreferences? prefs;
   List plans = [];
   DateTime day = DateTime.now();
+  bool month = false;
+
+  int minutes(String t) => int.parse(t.substring(0, 2)) * 60 + int.parse(t.substring(3));
+
+  Widget grid() {
+    final first = DateTime(day.year, day.month);
+    final count = DateTime(day.year, day.month + 1, 0).day;
+    return GridView.count(crossAxisCount: 7, padding: const EdgeInsets.all(T.s), children: [
+      for (final w in weekdays) Center(child: Text(w)),
+      for (var n = 1; n < first.weekday; n++) const SizedBox(),
+      for (var n = 1; n <= count; n++)
+        InkWell(
+          onTap: () => setState(() {
+            day = DateTime(day.year, day.month, n);
+            month = false;
+          }),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text('$n'),
+            if (plans.any((x) => occurs(x as Map, DateTime(day.year, day.month, n)))) const Icon(Icons.circle, size: 10, color: C.lime),
+          ]),
+        ),
+    ]);
+  }
 
   @override
   void initState() {
@@ -145,7 +177,7 @@ class _PlanViewState extends State<PlanView> {
         syncReminders(prefs!);
       },
       title: Text(x['n'] as String),
-      subtitle: Text('${x['k']}, ${ranks[x['p'] as int]} priority${x['h'] == null ? '' : ', ${x['h']}'}'),
+      subtitle: Text('${x['k']}, ${ranks[x['p'] as int]} priority${x['h'] == null ? '' : ', ${x['h']}${x['e'] == null ? '' : ' to ${x['e']}'}'}'),
       secondary: IconButton(tooltip: 'Edit', icon: const Icon(Icons.edit), onPressed: () => edit(old: x)),
     );
   }
@@ -169,13 +201,15 @@ class _PlanViewState extends State<PlanView> {
     final monday = DateTime(day.year, day.month, day.day - day.weekday + 1);
     int? hour(Map x) => x['h'] == null ? null : int.parse((x['h'] as String).split(':').first);
     void move(int by) => setState(() => day = DateTime(day.year, day.month, day.day + by));
+    void page(int by) => month ? setState(() => day = DateTime(day.year, day.month + by)) : move(7 * by);
     return Scaffold(
-      appBar: AppBar(title: Text(MaterialLocalizations.of(context).formatFullDate(day), style: text.titleMedium), actions: [
-        IconButton(tooltip: 'Previous week', icon: const Icon(Icons.chevron_left), onPressed: () => move(-7)),
-        IconButton(tooltip: 'Next week', icon: const Icon(Icons.chevron_right), onPressed: () => move(7)),
+      appBar: AppBar(title: Text(month ? MaterialLocalizations.of(context).formatMonthYear(day) : MaterialLocalizations.of(context).formatMediumDate(day), style: text.titleMedium), actions: [
+        IconButton(tooltip: month ? 'Day view' : 'Month view', icon: Icon(month ? Icons.view_day : Icons.calendar_month), onPressed: () => setState(() => month = !month)),
+        IconButton(tooltip: 'Previous week', icon: const Icon(Icons.chevron_left), onPressed: () => page(-1)),
+        IconButton(tooltip: 'Next week', icon: const Icon(Icons.chevron_right), onPressed: () => page(1)),
       ]),
       floatingActionButton: FloatingActionButton(tooltip: 'Add', onPressed: () => edit(), child: const Icon(Icons.add)),
-      body: Column(children: [
+      body: month ? grid() : Column(children: [
         Row(children: [
           for (var n = 0; n < 7; n++)
             Expanded(
@@ -201,7 +235,16 @@ class _PlanViewState extends State<PlanView> {
                   decoration: const BoxDecoration(border: Border(top: BorderSide(color: C.slate))),
                   child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     SizedBox(width: 52, child: Text('${h.toString().padLeft(2, '0')}:00', style: text.labelMedium)),
-                    Expanded(child: Column(children: [for (final x in list.where((x) => hour(x) == h)) tile(x)])),
+                    Expanded(
+                      child: Column(children: [
+                        for (final x in list.where((x) => hour(x) == h))
+                          Container(
+                            constraints: BoxConstraints(minHeight: x['e'] == null ? 56 : (minutes(x['e'] as String) - minutes(x['h'] as String)) * 56 / 60),
+                            decoration: const BoxDecoration(border: Border(left: BorderSide(color: C.lime, width: 6))),
+                            child: tile(x),
+                          ),
+                      ]),
+                    ),
                   ]),
                 ),
               ),

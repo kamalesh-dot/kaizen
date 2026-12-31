@@ -189,6 +189,14 @@ class _FinancePageState extends State<FinancePage> {
             child: Text(budget > 0 ? 'Change monthly budget' : 'Set monthly budget'),
           ),
         ]),
+        card([
+          Text('Spending, last 6 months', style: text.titleMedium),
+          const SizedBox(height: T.m),
+          Bars(
+            [for (var i = 5; i >= 0; i--) total(entries.where((e) => (e['d'] as String).startsWith(dayKey(DateTime(month.year, month.month - i)).substring(0, 7))), false)],
+            labels: [for (var i = 5; i >= 0; i--) const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][DateTime(month.year, month.month - i).month - 1]],
+          ),
+        ]),
         if (spent > 0)
           card([
             Text('Where it went', style: text.titleMedium),

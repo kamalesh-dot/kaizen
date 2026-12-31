@@ -35,6 +35,43 @@ class _CustomPageState extends State<CustomPage> {
   SharedPreferences? prefs;
   List entries = [], fields = [], checks = [];
   String note = '';
+  int view = 0;
+  String metric = 'Time';
+  static const stages = ['To do', 'Doing', 'Done'];
+
+  Widget chart() {
+    final last = entries.take(8).toList().reversed.toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Wrap(spacing: T.s, children: [
+        for (final n in ['Time', ...fields]) ChoiceChip(label: Text('$n'), selected: metric == n, onSelected: (_) => setState(() => metric = '$n')),
+      ]),
+      const SizedBox(height: T.m),
+      Bars(
+        [for (final e in last) double.tryParse('${e['f']?[metric] ?? ''}') ?? 0],
+        labels: [for (final e in last) (e['d'] as String).substring(5)],
+      ),
+      const Text('Latest 8 entries. Text values show as 0.'),
+    ]);
+  }
+
+  Widget board() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (var s = 0; s < 3; s++) ...[
+          Text(stages[s], style: Theme.of(context).textTheme.titleMedium),
+          for (final e in entries.where((e) => (e['st'] ?? 0) == s))
+            Card(
+              child: ListTile(
+                title: Text('${e['d']}, ${e['f']?['Time'] ?? ''} min'),
+                subtitle: Text('${e['note'] ?? ''}'),
+                onTap: () => edit(e as Map),
+                trailing: PopupMenuButton<int>(
+                  tooltip: 'Move',
+                  onSelected: (v) => change(() => e['st'] = v),
+                  itemBuilder: (_) => [for (var n = 0; n < 3; n++) PopupMenuItem(value: n, child: Text('Move to ${stages[n]}'))],
+                ),
+              ),
+            ),
+        ],
+      ]);
 
   @override
   void initState() {
@@ -123,7 +160,7 @@ class _CustomPageState extends State<CustomPage> {
     change(() {
       entries.remove(old);
       if (action == 'save') {
-        entries.add({'t': widget.name, 'v': 0, 'd': dayKey(date), 'f': values, 'c': ticked.toList(), 'note': memo});
+        entries.add({'t': widget.name, 'v': 0, 'd': dayKey(date), 'f': values, 'c': ticked.toList(), 'note': memo, 'st': old?['st'] ?? 0});
       }
       entries.sort((a, b) => (b['d'] as String).compareTo(a['d'] as String));
     });
@@ -150,8 +187,18 @@ class _CustomPageState extends State<CustomPage> {
       body: ListView(padding: const EdgeInsets.fromLTRB(T.l, T.m, T.l, 96), children: [
         if (note.isNotEmpty) Text(note, style: text.bodyMedium),
         const SizedBox(height: T.m),
+        SegmentedButton<int>(
+          segments: const [ButtonSegment(value: 0, label: Text('Table')), ButtonSegment(value: 1, label: Text('Chart')), ButtonSegment(value: 2, label: Text('Board'))],
+          selected: {view},
+          onSelectionChanged: (s) => setState(() => view = s.first),
+        ),
+        const SizedBox(height: T.m),
         if (entries.isEmpty)
           const Text('No entries yet. Tap + to add.')
+        else if (view == 1)
+          chart()
+        else if (view == 2)
+          board()
         else
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,

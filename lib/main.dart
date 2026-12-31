@@ -90,29 +90,20 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
   final items = <Item>[];
   SharedPreferences? prefs;
   String day = '';
-  List plans = [], care = [];
+  List plans = [], care = [], sunday = [];
+  List get sundayToday => DateTime.now().weekday == 7 ? sunday : const [];
 
   List get todayPlans => [for (final x in plans) if (occurs(x as Map, DateTime.now())) x];
   bool planDone(Map x) => (x['done'] as List).contains(today);
   bool careDone(Map x) => (x['log'] as List).contains(today);
-  int get total => items.length + todayPlans.length + care.length;
+  int get total => items.length + todayPlans.length + care.length + sundayToday.length;
   double get dayScore => total == 0
       ? 0
-      : (items.where((i) => i.done).length + todayPlans.where((x) => planDone(x as Map)).length + care.where((x) => careDone(x as Map)).length) / total;
+      : (items.where((i) => i.done).length + todayPlans.where((x) => planDone(x as Map)).length + care.where((x) => careDone(x as Map)).length + sundayToday.where((x) => careDone(x as Map)).length) / total;
 
   List<Map> read(String key) => (jsonDecode(prefs?.getString(key) ?? '[]') as List).cast<Map>();
 
   num todaySum(String key) => read(key).where((e) => e['d'] == today).fold<num>(0, (a, e) => a + (e['v'] as num));
-
-  List<String> get upcoming {
-    final now = DateTime.now();
-    return [
-      for (var d = 1; d <= 7; d++)
-        for (final x in plans)
-          if (occurs(x as Map, DateTime(now.year, now.month, now.day + d)))
-            '${weekdays[DateTime(now.year, now.month, now.day + d).weekday - 1]} ${x['h'] ?? ''}  ${x['n']}',
-    ].take(5).toList();
-  }
 
   void toggle(List log, String key) {
     HapticFeedback.lightImpact();
@@ -121,7 +112,7 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
       if (!was) log.add(today);
       prefs!.setInt('xp', max(0, xp + (was ? -10 : 10)));
     });
-    prefs!.setString(key, jsonEncode(key == 'plans' ? plans : care));
+    prefs!.setString(key, jsonEncode(key == 'plans' ? plans : key == 'routine:sunday' ? sunday : care));
     syncReminders(prefs!);
   }
 
@@ -153,6 +144,7 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
       day = p.getString('day') ?? today;
       prefs = p;
       plans = plansFrom(p);
+      sunday = jsonDecode(p.getString('routine:sunday') ?? '[]') as List;
       care = jsonDecode(p.getString('routine:selfcare') ?? '[]') as List;
       newDay();
       save();
@@ -343,6 +335,16 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
             'Rest is part of the work.',
           ][now.day % 5], textAlign: TextAlign.center, style: text.bodyMedium),
           const SizedBox(height: T.xl),
+          if (sundayToday.isNotEmpty) ...[
+            Tilt(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Sunday routine', style: text.titleMedium),
+                for (final x in sundayToday)
+                  CheckRow(Item(x['n'] as String, false, careDone(x as Map)), () => toggle(x['log'] as List, 'routine:sunday'), () {}),
+              ]),
+            ),
+            const SizedBox(height: T.m),
+          ],
           box('Self-care', [
             ...planRows(true),
             for (final x in care) CheckRow(Item(x['n'] as String, false, careDone(x as Map)), () => toggle(x['log'] as List, 'routine:selfcare'), openCare),
@@ -362,14 +364,6 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
               Text('Water: ${todaySum('water').round()} ml'),
               Text('Sleep: ${short(todaySum('sleep'))} h'),
               Text('Steps: ${todaySum('health').round()}'),
-            ]),
-          ),
-          const SizedBox(height: T.m),
-          Tilt(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('Coming up', style: text.titleMedium),
-              if (upcoming.isEmpty) const Text('Nothing scheduled in the next 7 days.'),
-              for (final line in upcoming) Text(line),
             ]),
           ),
           const SizedBox(height: T.m),

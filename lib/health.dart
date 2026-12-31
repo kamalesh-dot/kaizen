@@ -57,7 +57,7 @@ class _HealthPageState extends State<HealthPage> {
                     Row(children: [Icon(m.icon), const SizedBox(width: T.s), Text(m.title, style: text.titleMedium)]),
                     Text(m.name == 'weight' ? 'Latest ${short(latest)} kg' : 'Today ${short(week.last)} ${m.unit}', style: text.headlineMedium),
                     const SizedBox(height: T.m),
-                    Bars(week),
+                    Bars(week, labels: [for (var i = 6; i >= 0; i--) const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][DateTime(now.year, now.month, now.day - i).weekday - 1]]),
                   ]),
                 ),
               ),

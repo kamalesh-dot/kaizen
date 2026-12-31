@@ -52,6 +52,7 @@ Future<void> _sync(SharedPreferences p) async {
   // Next 7 days: scheduled tasks at their time (9 AM if none), self-care checklist at 8 PM.
   final plans = plansFrom(p);
   final care = jsonDecode(p.getString('routine:selfcare') ?? '[]') as List;
+  final sunday = jsonDecode(p.getString('routine:sunday') ?? '[]') as List;
   final now = DateTime.now();
   for (var d = 0; d < 7; d++) {
     final day = DateTime(now.year, now.month, now.day + d);
@@ -60,6 +61,9 @@ Future<void> _sync(SharedPreferences p) async {
       if (!occurs(x as Map, day) || (x['done'] as List).contains(key)) continue;
       final time = (x['h'] as String? ?? '09:00').split(':');
       await _add(id++, x['k'] as String, x['n'] as String, DateTime(day.year, day.month, day.day, int.parse(time[0]), int.parse(time[1])));
+    }
+    if (day.weekday == 7 && sunday.any((i) => !(i['log'] as List).contains(key))) {
+      await _add(id++, 'Sunday routine', 'Your Sunday tasks are ready', DateTime(day.year, day.month, day.day, 9));
     }
     final left = care.where((i) => !(i['log'] as List).contains(key)).length;
     if (left > 0) await _add(id++, 'Self-care', '$left to do today', DateTime(day.year, day.month, day.day, 20));
